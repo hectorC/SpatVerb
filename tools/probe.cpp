@@ -22,6 +22,8 @@ void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=fals
         if(room) {
             settings.spatial=false;
             settings.room.mode=1;
+            settings.room.linked=true;
+            settings.room.geometry.material={1,2,3,4,5,6};
             settings.room.memory=100;
             settings.room.geometry.order=mode%2?3:1;
         }
@@ -57,6 +59,15 @@ int main(int argc,char** argv) try {
     if(argc==2 && std::string(argv[1])=="profile") {bench(true);return 0;}
     if(argc==2 && std::string(argv[1])=="bench") {bench();return 0;}
     Settings s;
+    if(argc>=17 && std::string(argv[argc-8])=="--materials") {
+        s.room.linked=std::stoi(argv[argc-7])!=0;
+        for(int i=0;i<6;i++) {
+            int m=std::stoi(argv[argc-6+i]);
+            if(m<0 || m>=int(std::size(materials))) throw std::runtime_error("Unknown material");
+            s.room.geometry.material[i]=m;
+        }
+        argc-=8;
+    }
     if(argc>=10 && std::string(argv[argc-9])=="--evolve") {
         auto read=[&](int offset,float lo,float hi){
             float v=std::stof(argv[argc-9+offset]);
@@ -75,7 +86,7 @@ int main(int argc,char** argv) try {
              s.modulation>=0 && s.modulation<=1)) throw std::runtime_error("Invalid onset setting");
         argc-=4;
     }
-    if(argc!=9 && argc!=17 && argc!=29 && argc!=53) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll [24 room parameters]]] [--onset ms texture modulation] [--evolve upper lower seconds az el tone width rate] | bench");
+    if(argc!=9 && argc!=17 && argc!=29 && argc!=53) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll [24 room parameters]]] [--onset ms texture modulation] [--evolve upper lower seconds az el tone width rate] [--materials link rear front right left floor ceiling] | bench");
     std::ifstream in(argv[1],std::ios::binary);
     int rate=std::stoi(argv[3]),block=std::stoi(argv[8]);
     s.rt=std::stof(argv[4]);s.preMs=std::stof(argv[5]);s.wetDb=std::stof(argv[6]);s.width=std::stoi(argv[7]);
@@ -117,6 +128,11 @@ int main(int argc,char** argv) try {
     Return reverb;
     reverb.prepare(rate);
     reverb.configure(s);
+    if(s.room.linked && s.room.mode && !s.spatial) {
+        RoomEstimate estimate(s.room.geometry);
+        std::cout<<"{\"bands\":["<<estimate.seconds[0]<<","<<estimate.seconds[1]<<","<<estimate.seconds[2]
+                 <<"],\"pre\":"<<estimate.preMs<<",\"buildup\":"<<estimate.buildupMs<<"}\n";
+    }
     std::cout<<"{\"seed\":"<<Return::seed<<",\"samples\":[";
     for(int i=0;i<s.lines;++i) std::cout<<(i?",":"")<<reverb.delays()[i];
     std::cout<<"]}\n";

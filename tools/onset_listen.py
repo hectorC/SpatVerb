@@ -6,7 +6,10 @@ import soundfile as sf
 from onset import sources, variants, clips, p, out, fs
 
 evolving='--evolve' in sys.argv
-if evolving:
+rooms='--rooms' in sys.argv
+if rooms:
+    from acoustics import variants, p, out
+elif evolving:
     from evolve import variants, p, out
 
 def encode(y):
@@ -42,10 +45,17 @@ for key in variants:
         bank[i][key]=chunk
 (out/'levels.json').write_text(json.dumps(report,indent=2))
 template=Path(__file__).with_suffix('.html').read_text(encoding='utf8')
-prefix='evolve' if evolving else 'onset'
+prefix='rooms' if rooms else 'evolve' if evolving else 'onset'
 modes=Path(__file__).with_name(prefix+'_modes.js').read_text(encoding='utf8')
 field=''
-if evolving:
+if rooms:
+    modes=modes.replace('%ROOMS%',(out/'rooms.json').read_text())
+    field=Path(__file__).with_name('rooms_field.html').read_text(encoding='utf8')
+    template=template.replace('%TITLE%','How the room shapes the tail').replace('%VERSION%','0.8')
+    template=template.replace("clips[i][2]+' s decay'","'Room Send · 2 m apart'")
+    template=template.replace('The reference uses the %BASELINE% defaults with the decay shown above.',
+                              'The bars show decay targets. Material profiles are illustrative.')
+elif evolving:
     maps=[{k:base64.b64encode((p/(name+'-'+k+'.map')).read_bytes()).decode()
            for k in variants} for name,*_ in clips]
     modes=modes.replace('%MAPS%',json.dumps(maps))

@@ -1,10 +1,16 @@
-# SpatVerb 0.7.0 · Windows preview
+# SpatVerb 0.8.0 · Windows preview
+
+[Headphone comparison](results/v8/listen.html) · [Room model and measurements](docs/acoustics.md) · [Room controls](results/v8/room.png) · [Surface controls](results/v8/surfaces.png)
+
+Select **Room Send** or **Room Insert** on the **Room** tab, then set **Late decay** to **From room**. Change the dimensions in **Positions** and choose a material for each wall, floor and ceiling in **Surfaces**. The low, mid and high decay targets update as you edit. Choose **Manual** (the default) to set the tail independently.
+
+[Windows VST3 bundle](results/SpatVerb-0.8.0-win64.zip) · [Single-file VST3](results/0.8.0/SpatVerb.vst3)
+
+## Previous listening tests
 
 [Spatial listening room](results/v7/listen.html) · [Evolve controls and measurements](docs/evolution.md) · [Editor preview](results/v7/evolve.png)
 
 The **Evolve** tab adds independent upper and lower decay, frequency-selective expansion and horizontal sway. The initial settings preserve the 0.6.0 sound. The new controls affect the late network only.
-
-## Previous listening tests
 
 [Headphone comparison](results/v6/listen.html) · [Controls, build and measurements](docs/onset.md)
 
@@ -17,7 +23,6 @@ Balanced FIR is the only diffuser. On **Decay**, leave **Diffusion** at **100%**
 The default **Shared return** remains wet only. For a positioned mono source, open **Room** and choose **Room Send** to add reflections or **Room Insert** to blend the encoded direct sound. Adjust geometry in **Positions** and absorption in **Surfaces**. Ambisonic input bypasses the room model.
 
 - [Room studies for headphones](results/v5/listen.html) and [room controls and tests](docs/room.md)
-- [Windows VST3 bundle](results/SpatVerb-0.7.0-win64.zip) and [single-file VST3](results/0.7.0/SpatVerb.vst3)
 
 Open **Space** for envelopment, directional bias, vertical distribution, upper and lower high-frequency colour and wet rotation. **Reset space** restores the original field without clearing the reverb. Existing diffusion, decay and network settings are preserved.
 
@@ -85,7 +90,7 @@ python tools/room_listen.py
 
 ## Install locally
 
-Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for the Evolve tab. The following commands are for a fresh per-user install.
+Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **Late decay** on the **Room** tab. The following commands are for a fresh per-user install.
 
 ~~~powershell
 $dir=Join-Path $env:LOCALAPPDATA 'Programs/Common/VST3'

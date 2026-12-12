@@ -8,6 +8,7 @@ using namespace sv;
 #define CHECK(x) do { if(!(x)){std::cerr<<__LINE__<<" failed: "<<#x<<'\n';std::exit(1);} }while(0)
 #include "space.h"
 #include "room.h"
+#include "materials.h"
 #include "onset.h"
 #include "evolve.h"
 void balancedTest() {
@@ -101,6 +102,7 @@ int main(int argc,char** argv){
     balancedTest();
     testOnset();
     evolutionTest();
+    materialsTest();
     testSpace();
     testRoom();
     for(int n:{16,32,64}) for(int k:{4,16}) {

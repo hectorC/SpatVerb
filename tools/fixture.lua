@@ -76,6 +76,10 @@ end
 save("evolution")
 for j,v in ipairs(original) do r.TrackFX_SetParamNormalized(t,fx,57+j,v) end
 room("roomSend",{[31]=.5})
+r.TrackFX_SetParamNormalized(t,fx,66,1)
+for i,m in ipairs({4,2,6,6,3,4}) do r.TrackFX_SetParamNormalized(t,fx,66+i,m/7) end
+save("acoustics")
+for i=66,72 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
 room("earlyOnly",{[31]=.5,[36]=1})
 room("roomInsert",{[31]=1,[32]=.5})
 room("wetInsert",{[31]=1})

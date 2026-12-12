@@ -1,22 +1,14 @@
 #pragma once
 #include "spatial/Field.h"
+#include "acoustic/Materials.h"
 #include <vector>
 
 namespace sv {
-using Position=std::array<float,3>;
-struct Geometry {
-    Position dimensions{12,9,5}; // metres, +X front, +Y left, +Z up
-    Position source{67,50,32},listener{50,50,32}; // percent from rear, right and floor
-    std::array<float,6> absorption{25,25,25,25,15,45}; // rear, front, right, left, floor, ceiling
-    int order=2;
-    float damping=25;
-    bool operator==(const Geometry&) const = default;
-};
 struct RoomSettings {
     int mode=0; // Shared, Room Send, Room Insert
     Geometry geometry{};
     float earlyDb=-12,lateDb=0,memory=0,wet=100;
-    bool muteEarly=false,muteLate=false;
+    bool muteEarly=false,muteLate=false,linked=false;
 };
 inline double distance(const Position& v) {
     return std::sqrt(double(v[0])*v[0]+double(v[1])*v[1]+double(v[2])*v[2]);
@@ -32,7 +24,7 @@ inline Frame bearing(Position delta) {
 struct Image {
     Frame direction{};
     int delay=0;
-    float fraction=0,pressure=0,high=0;
+    float fraction=0,pressure=0,high=0,bass=1;
 };
 struct ImageSet {
     std::array<Image,62> paths{};
@@ -41,12 +33,8 @@ struct ImageSet {
     double directMetres=0;
     void build(const Geometry& g,double fs) {
         Position size{},src{},ear{},delta{};
-        for(int i=0;i<3;i++) {
-            size[i]=std::clamp(g.dimensions[i],2.f,100.f);
-            src[i]=std::clamp(g.source[i]*.01f*size[i],.05f,size[i]-.05f);
-            ear[i]=std::clamp(g.listener[i]*.01f*size[i],.05f,size[i]-.05f);
-            delta[i]=src[i]-ear[i];
-        }
+        g.positions(size,src,ear);
+        for(int i=0;i<3;i++) delta[i]=src[i]-ear[i];
         double reference=distance(delta);
         directMetres=reference;
         direct=bearing(delta);
@@ -59,14 +47,17 @@ struct ImageSet {
             int bounces=std::abs(x)+std::abs(y)+std::abs(z);
             if(bounces==0 || bounces>limit) continue;
             int tile[]={x,y,z};
-            double energy=1;
+            double energy=1,low=1,high=1;
             for(int i=0;i<3;i++) {
                 int n=tile[i];
                 float offset=n%2==0?src[i]:size[i]-src[i];
                 delta[i]=n*size[i]+offset-ear[i];
                 for(int j=0;j<std::abs(n);j++) {
                     int wall=i*2+((n>0)^(j%2!=0));
-                    energy*=1-std::clamp(g.absorption[wall]*.01,0.,1.);
+                    auto a=g.coefficients(wall);
+                    energy*=1.-a[1];
+                    low*=1.-a[0];
+                    high*=1.-a[2];
                 }
             }
             if(energy==0) continue;
@@ -78,18 +69,21 @@ struct ImageSet {
             path.direction=bearing(delta);
             path.pressure=float(std::sqrt(energy)/std::max(1.,d));
             // The high band receives extra loss per bounce and per metre.
-            path.high=float(std::pow(1.-std::clamp(g.damping*.01,0.,1.),bounces)*std::exp(-.003*d));
+            path.bass=float(std::sqrt(low/energy));
+            path.high=float(std::sqrt(high/energy)*std::pow(1.-std::clamp(g.damping*.01,0.,1.),bounces)*std::exp(-.003*d));
         }
     }
 };
 
 class Room {
-    struct Sample {float raw=0,low=0;};
+    struct Sample {float raw=0,low=0,bass=0;};
     std::vector<Sample> buffer;
     std::array<ImageSet,3> sets{};
     Geometry previous{};
     double rate=48000;
-    float pole=0,filtered=0;
+    float pole=0,filtered=0,bassPole=0,bass=0,sendLo=0,sendHi=0;
+    RoomEstimate estimate{Geometry{}};
+    std::array<Ramp,3> sendGain;
     int index=0,age=0,current=0,next=1,queued=2,fade=0,duration=1;
     bool pending=false,fresh=true,insert=false,enabled=false;
     Ramp early,late,memory,mix;
@@ -106,7 +100,8 @@ class Room {
             auto a=read(p.delay),b=read(p.delay+1);
             float full=a.raw+p.fraction*(b.raw-a.raw);
             float low=a.low+p.fraction*(b.low-a.low);
-            float v=(low+p.high*(full-low))*p.pressure*gain;
+            float bottom=a.bass+p.fraction*(b.bass-a.bass);
+            float v=(low+p.high*(full-low)+(p.bass-1)*bottom)*p.pressure*gain;
             for(int j=0;j<16;j++) y[j]+=v*p.direction[j];
         }
         for(int j=0;j<16;j++) {
@@ -125,6 +120,7 @@ public:
         // Third-order images span at most sqrt(4^2+1^2+1^2) * 100 metres.
         buffer.resize(int(fs*1.25)+4);
         pole=float(1-std::exp(-6.283185307179586*3500/fs));
+        bassPole=float(1-std::exp(-6.283185307179586*250/fs));
         unsigned seed=0x245c9u;
         float power=0;
         for(int i=0;i<int(taps.size());i++) {
@@ -138,18 +134,22 @@ public:
         clear();
     }
     void clear() {
-        index=age=fade=0;pending=false;filtered=0;fresh=true;enabled=insert=false;
+        index=age=fade=0;pending=false;filtered=bass=sendLo=sendHi=0;fresh=true;enabled=insert=false;
     }
     void configure(RoomSettings p,bool hoa) {
         bool on=p.mode!=0 && !hoa;
         insert=on && p.mode==2;
+        bool linked=on && p.linked;
+        if(on && (!enabled || !(p.geometry==previous))) estimate=RoomEstimate(p.geometry);
         int n=fresh?0:int(rate*.02);
+        for(int i=0;i<3;i++) sendGain[i].set(linked?estimate.send[i]:1.f,n);
+        if(linked && estimate.silent) {p.muteLate=true;p.memory=0;}
         early.set(on && !p.muteEarly?gain(p.earlyDb):0.f,n);
         memory.set(on && !p.muteEarly?p.memory*.01f:0.f,n);
         late.set(on?(p.muteLate?0.f:gain(p.lateDb)):1.f,n);
         mix.set(insert?p.wet*.01f:1.f,insert?n:0);
         if(on && !enabled) {
-            age=fade=0;pending=false;filtered=0;
+            age=fade=0;pending=false;filtered=bass=0;
             sets[current].build(p.geometry,rate);
             previous=p.geometry;
         } else if(on && !(p.geometry==previous)) {
@@ -161,6 +161,14 @@ public:
         }
         enabled=on;fresh=false;
     }
+    const RoomEstimate& model() const {return estimate;}
+    float lateInput(float x) {
+        sendLo+=bassPole*(x-sendLo);
+        sendHi+=pole*(x-sendHi);
+        float lo=sendGain[0].next(),mid=sendGain[1].next(),hi=sendGain[2].next();
+        if(lo==1 && mid==1 && hi==1) return x;
+        return mid*sendHi+hi*(x-sendHi)+(lo-mid)*sendLo;
+    }
     // Direct is kept outside wet shaping and wet trim. Send modes never return it.
     Frame process(Frame& y,float input,float dryInput,float& wetMix) {
         Frame direct{};
@@ -169,7 +177,8 @@ public:
         if(tail!=1) for(auto& v:y) v*=tail;
         if(!enabled && g==0) return direct;
         filtered+=pole*(input-filtered);
-        buffer[index]={input,filtered};
+        bass+=bassPole*(input-bass);
+        buffer[index]={input,filtered,bass};
         float onset=0;
         if(m!=0) for(auto t:taps) onset+=read(t.offset).raw*t.gain;
         float dry=insert?dryInput*(1-wetMix):0;

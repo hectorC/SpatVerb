@@ -22,7 +22,7 @@ int main(int argc,char** argv) {
     CHECK(!findControl<ComboBox>(*panel,"diffuser"));
     CHECK(findControl<Slider>(*panel,"diffuse")->getValue()==100);
     CHECK(std::abs(findControl<Slider>(*panel,"high")->getValue()-.42)<1.e-5);
-    CHECK(processor->getParameters().size()==66);
+    CHECK(processor->getParameters().size()==73);
     findControl<TextButton>(*panel,"Decay")->onClick();
     MemoryBlock onset;
     for(auto id:{"buildup","texture","modulation"}) {
@@ -90,6 +90,19 @@ int main(int argc,char** argv) {
     auto* soft=findControl<TextButton>(*panel,"Absorbent");
     CHECK(walls && soft);
     walls->onClick();
+    auto* model=findControl<ComboBox>(*panel,"tailModel");
+    auto* side=findControl<ComboBox>(*panel,"leftMat");
+    auto* flat=findControl<Slider>(*panel,"leftWall");
+    CHECK(model && model->getText()=="Manual" && side && side->getText()=="Custom");
+    model->setSelectedItemIndex(1,sendNotificationSync);
+    side->setSelectedItemIndex(6,sendNotificationSync);
+    CHECK(side->getText()=="Curtain" && flat && !flat->isVisible());
+    processor->getStateInformation(saved);
+    soft->onClick();
+    CHECK(side->getText()=="Custom" && flat->isVisible());
+    model->setSelectedItemIndex(0,sendNotificationSync);
+    processor->setStateInformation(saved.getData(),int(saved.getSize()));
+    CHECK(model->getText()=="From room" && side->getText()=="Curtain" && !flat->isVisible());
     soft->onClick();
     CHECK(findControl<Slider>(*panel,"ceilingWall")->getValue()==80);
     processor->getStateInformation(saved);
@@ -102,7 +115,12 @@ int main(int argc,char** argv) {
         if(id!="size") CHECK(findControl<Component>(*panel,id));
     }
     if(argc>=2) {
-        if(argc==3) {
+        bool surfaces=argc==3 && String(argv[2])=="surfaces";
+        if(surfaces) {
+            findControl<TextButton>(*panel,"Mixed")->onClick();
+            for(auto setting:{std::pair{"frontMat",2},{"rightMat",6},{"leftMat",6},{"floorMat",3},{"ceilingMat",7}})
+                findControl<ComboBox>(*panel,setting.first)->setSelectedItemIndex(setting.second,sendNotificationSync);
+        } else if(argc==3) {
             mode->setSelectedItemIndex(0,sendNotificationSync);
             for(auto setting:{std::pair{"upperTime",1.6}, {"lowerTime",.55}, {"expansion",1.1},
                               {"startAz",-55.}, {"startEl",-30.}, {"sway",75.}, {"swayRate",.12}})
@@ -110,7 +128,8 @@ int main(int argc,char** argv) {
         }
         panel.reset();
         panel.reset(processor->createEditor());
-        findControl<TextButton>(*panel,argc==3?"Evolve":"Room")->onClick();
+        findControl<TextButton>(*panel,surfaces?"Surfaces":argc==3?"Evolve":"Room")->onClick();
+        if(surfaces) CHECK(!findControl<Slider>(*panel,"rt")->isEnabled());
         auto image=panel->createComponentSnapshot(panel->getLocalBounds());
         auto file=File::getCurrentWorkingDirectory().getChildFile(argv[1]);
         FileOutputStream stream(file);

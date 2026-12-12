@@ -37,7 +37,7 @@ public:
             balanced.prepare(balancedKernel(fs,pattern));
             kernelRate=fs;
         }
-        buffer.resize(int(fs*.25)+2);
+        buffer.resize(int(fs*.7)+2);
         clear();
     }
     void clear(){pos=0;age=0;balanced.clear();}
@@ -111,6 +111,15 @@ public:
     void configure(Settings p) {
         shape.configure(p.space,p.width);
         room.configure(p.room,p.spatial);
+        bool linked=p.room.linked && p.room.mode!=0 && !p.spatial;
+        if(linked) {
+            const auto& model=room.model();
+            p.rt=model.seconds[1];
+            p.low=model.seconds[0]/p.rt;
+            p.high=model.seconds[2]/p.rt;
+            p.preMs=model.preMs;
+            p.buildupMs=model.buildupMs;
+        }
         dryInput.set(p.mute?0.f:gain(p.inputDb),fresh?0:int(fs*.015));
         wetGate.set(p.muteWet?0.f:1.f,fresh?0:int(fs*.02));
         int slow=fresh?0:int(fs*.08),fast=fresh?0:int(fs*.015);
@@ -134,7 +143,7 @@ public:
             // A unit plane wave has N3D norm sqrt(K).
             encode[i].set(i<p.width?(p.width==4?.5f:.25f)/scale(i,p.n3d):0.f,fast);
         }
-        desired=std::clamp(int(std::round(fs*p.preMs/1000)),0,int(fs*.25+.5));
+        desired=std::clamp(int(std::round(fs*p.preMs/1000)),0,int(fs*(linked?.7:.25)+.5));
         if(fresh) {lag=pending=desired; fade=0;}
         fresh=false;
     }
@@ -144,7 +153,9 @@ public:
         x=safe(x);
         src[0]=x*in*(1-blend);
         for(int j=0;j<16;j++) src[1+j]=safe(channels[j])*in*blend*encode[j].next();
-        diffuser.put(src);
+        auto late=src;
+        late[0]=room.lateInput(src[0]);
+        diffuser.put(late);
         if(!fade && lag!=desired) {pending=desired; fade=duration;}
         float amount=density.next();
         if(blend>0) hoaHistory=int(fs*.28)+256;

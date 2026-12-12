@@ -4,7 +4,7 @@ import numpy as np
 from scipy.io import wavfile
 lab=Path(sys.argv[1])
 onset_only="--onset" in sys.argv[2:]
-out=Path("results/v7" if onset_only else "results/v5")
+out=Path("results/v8" if onset_only else "results/v5")
 out.mkdir(exist_ok=True,parents=True)
 log=(lab/"fixture.log").read_text()
 assert "width 16 16" in log and "EAR failed" not in log
@@ -21,6 +21,7 @@ fixtures=[("third",16,0),("first",4,60),("hoa4",4,0),("hoa16",16,0),("legacy",4,
 if onset_only:
     fixtures=[("third",16,0)]
     rooms={}
+rooms["acoustics"]={}
 for name,k,pre in fixtures+[("onset",16,0),("evolution",16,0)]+[(n,16,0) for n in rooms]:
     y=read(name)
     hoa=name.startswith("hoa")
@@ -34,6 +35,7 @@ for name,k,pre in fixtures+[("onset",16,0),("evolution",16,0)]+[(n,16,0) for n i
         room=[1,100,-12,0,0,0,0,2,25,12,9,5,67,50,32,50,50,32,25,25,25,25,15,45]
         for idx,val in rooms[name].items(): room[idx]=val
         args+="100 0 0 0 0 0 0 0 0 0 0 0".split()+list(map(str,room))
+    if name=="acoustics": args+="--materials 1 4 2 6 6 3 4".split()
     subprocess.run(["build/win/Release/probe.exe",lab/"ref.in",lab/"ref.out","48000","1.8",str(pre),"-12",str(k),"127",*args],check=True)
     ref=np.fromfile(lab/"ref.out","f").reshape(-1,k)[:len(y)]
     diff=np.max(abs(ref-y[:,:k]))

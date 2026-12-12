@@ -4,6 +4,7 @@
 using namespace juce;
 class Processor final : public AudioProcessor {
     using State=AudioProcessorValueTreeState;
+    static constexpr const char* materialIds[]={"rearMat","frontMat","rightMat","leftMat","floorMat","ceilingMat"};
     static State::ParameterLayout layout() {
         State::ParameterLayout list;
         auto number=[&](String id,String name,float min,float max,float initial,float centre){
@@ -80,6 +81,13 @@ class Processor final : public AudioProcessor {
         number("focusTone","Focus lows / highs (%)",-100,100,0,0);
         number("sway","Sway width (deg)",0,180,0,60);
         number("swayRate","Sway rate (Hz)",.01f,.5f,.08f,.1f);
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"tailModel",9},"Late decay",
+            StringArray{"Manual","From room"},0));
+        StringArray names;
+        for(auto& m:sv::materials) names.add(m.name);
+        int wall=0;
+        for(auto name:{"Rear","Front","Right","Left","Floor","Ceiling"})
+            list.add(std::make_unique<AudioParameterChoice>(ParameterID{materialIds[wall++],9},String(name)+" material",names,0));
         return list;
     }
     State state{*this,nullptr,"SpatVerb",layout()};
@@ -102,10 +110,19 @@ class Processor final : public AudioProcessor {
         *sx=raw("sx"),*sy=raw("sy"),*sz=raw("sz"),*lx=raw("lx"),*ly=raw("ly"),*lz=raw("lz"),
         *rearWall=raw("rearWall"),*frontWall=raw("frontWall"),*rightWall=raw("rightWall"),
         *leftWall=raw("leftWall"),*floorWall=raw("floorWall"),*ceilingWall=raw("ceilingWall");
+    std::atomic<float>* tailModel=raw("tailModel");
+    std::array<std::atomic<float>*,6> material=[this]{
+        std::array<std::atomic<float>*,6> values{};
+        for(int i=0;i<6;i++) values[i]=raw(materialIds[i]);
+        return values;
+    }();
     sv::RoomSettings roomSettings() const {
-        return {int(mode->load()),{{*length,*width,*heightM},{*sx,*sy,*sz},{*lx,*ly,*lz},
+        sv::RoomSettings result{int(mode->load()),{{*length,*width,*heightM},{*sx,*sy,*sz},{*lx,*ly,*lz},
             {*rearWall,*frontWall,*rightWall,*leftWall,*floorWall,*ceilingWall},
             1+int(bounces->load()),*wallHF},*earlyDb,*lateDb,*directional,*roomWet,*earlyMute>.5f,*lateMute>.5f};
+        result.linked=*tailModel>.5f;
+        for(int i=0;i<6;i++) result.geometry.material[i]=int(material[i]->load());
+        return result;
     }
     std::atomic<float> *envelopment=raw("envelopment"),*bias=raw("bias"),
         *azimuth=raw("azimuth"),*elevation=raw("elevation"),*height=raw("height"),
@@ -115,10 +132,19 @@ class Processor final : public AudioProcessor {
     bool start=true;
 public:
     State& parameters() {return state;}
-    String roomInfo() const {
+    int roomMode() const {return *hoa>.5f?-1:int(mode->load());}
+    bool linked() const {return roomMode()>0 && *tailModel>.5f;}
+    float effectiveDecay() const {return linked()?sv::RoomEstimate(roomSettings().geometry).seconds[1]:decay();}
+    String roomInfo(bool positions) const {
         if(*hoa>.5f) return "Room is inactive with Ambisonic input.";
         if(*mode<.5f) return "Choose Room Send or Room Insert to hear these settings.";
         auto p=roomSettings();
+        if(p.linked && !positions) {
+            sv::RoomEstimate model(p.geometry);
+            if(model.silent) return "All surfaces absorb 100%. No room return.";
+            auto t=model.seconds;
+            return "Target RT60     Low "+String(t[0],2)+" s     Mid "+String(t[1],2)+" s     High "+String(t[2],2)+" s";
+        }
         if(p.muteEarly) return "Early reflections and directional memory muted.";
         sv::ImageSet images;
         double fs=getSampleRate()>0?getSampleRate():48000.;
@@ -132,7 +158,7 @@ public:
             +(images.count?"    /    first at "+String(1000*first/fs,2)+" ms":String());
     }
     String evolutionInfo() const {
-        auto t=[&](float ratio){return String(std::clamp(decay()*ratio,.15f,80.f),2)+" s";};
+        auto t=[&](float ratio){return String(std::clamp(effectiveDecay()*ratio,.15f,80.f),2)+" s";};
         return "Upper "+t(*upperTime)+"   /   Lower "+t(*lowerTime)
              +(*expansion==0?"   /   Expansion off":"   /   Expansion "+String(*expansion,2)+" s");
     }
@@ -169,7 +195,7 @@ public:
             *mode>1.5f?"ROOM INSERT":*mode>.5f?"ROOM SEND":"SHARED";
         bool dry=*hoa<.5f && *mode>1.5f && *roomWet<100;
         return String("SpatVerb   /   ")+path+(dry?"   /   DIRECT ON":"   /   WET ONLY")
-            +"   /   "+(*freeze>.5f?String("FROZEN"):String(decay(),2)+" s")
+            +"   /   "+(*freeze>.5f?String("FROZEN"):String(effectiveDecay(),2)+" s"+(linked()?" FROM ROOM":""))
             +(*hoa>.5f && getTotalNumInputChannels()==1?"   INPUT NEEDS HOA BUS":"");
     }
     void preset(int choice) {
@@ -240,7 +266,7 @@ public:
     }
     void getStateInformation(MemoryBlock& dest) override {
         auto v=state.copyState();
-        v.setProperty("schema",8,nullptr);
+        v.setProperty("schema",9,nullptr);
         v.setProperty("seed",String(sv::Return::seed),nullptr);
         v.setProperty("network","fdn-v2",nullptr);
         copyXmlToBinary(*v.createXml(),dest);
@@ -249,7 +275,7 @@ public:
         auto xml=getXmlFromBinary(data,size);
         if(!xml || !xml->hasTagName("SpatVerb") || xml->getStringAttribute("seed")!=String(sv::Return::seed)) return;
         int schema=xml->getIntAttribute("schema");
-        if(schema<1 || schema>8 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
+        if(schema<1 || schema>9 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
         auto v=ValueTree::fromXml(*xml);
         if(schema==1) {
             if(v.getNumChildren()!=9) return;
@@ -287,6 +313,10 @@ public:
             auto* r=static_cast<RangedAudioParameter*>(getParameters()[i]);
             v.appendChild(ValueTree("PARAM",{{"id",r->paramID},{"value",r->convertFrom0to1(r->getDefaultValue())}}),nullptr);
         }
+        if(schema<9) for(int i=66;i<73;i++) {
+            auto* r=static_cast<RangedAudioParameter*>(getParameters()[i]);
+            v.appendChild(ValueTree("PARAM",{{"id",r->paramID},{"value",0.f}}),nullptr);
+        }
         if(v.getNumChildren()!=getParameters().size()) return;
         for(auto* param:getParameters()) {
             auto* r=dynamic_cast<RangedAudioParameter*>(param);
@@ -305,7 +335,12 @@ public:
     bool producesMidi()const override{return false;}
     double getTailLengthSeconds()const override{
         if(*freeze>.5f) return std::numeric_limits<double>::infinity();
-        return std::max(*mode>.5f?1.3:0.,1.25+1.6*std::min(80.f,decay()*std::max(upperTime->load(),lowerTime->load())*std::max({1.f,low->load(),high->load()})));
+        float longest=decay()*std::max({1.f,low->load(),high->load()});
+        if(linked()) {
+            auto t=sv::RoomEstimate(roomSettings().geometry).seconds;
+            longest=*std::max_element(t.begin(),t.end());
+        }
+        return 2.+1.6*std::min(80.f,longest*std::max(upperTime->load(),lowerTime->load()));
     }
     int getNumPrograms()override{return 1;}
     int getCurrentProgram()override{return 0;}
@@ -326,7 +361,7 @@ class Panel final:public AudioProcessorEditor,private Timer {
     TextButton neutral{"Neutral Test"},hall{"Surround Hall"},field{"Suspended Field"};
     void timerCallback()override{
         title.setText(proc.status(),dontSendNotification);
-        controls.setRoomInfo(proc.roomInfo());
+        controls.setRoomInfo(proc.roomInfo(controls.showPositions()),proc.roomMode(),proc.linked());
         controls.setEvolution(proc.evolutionInfo(),proc.expanding(),proc.swaying());
         auto db=[](float v){return Decibels::toString(Decibels::gainToDecibels(v),1);};
         meters.setText("In "+db(proc.inPeak.exchange(0))+"    Out "+db(proc.outPeak.exchange(0))

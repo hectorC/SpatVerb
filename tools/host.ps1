@@ -34,7 +34,7 @@ Write-Output $lab
 Invoke-LabReaper "-new `"$root\tools\fixture.lua`""
 if(!(Select-String -Quiet '^done' "$lab/fixture.log")){throw "Fixture failed"}
 if($OnsetOnly){
-    foreach($name in 'third','onset','evolution','BinauralDecoder'){
+    foreach($name in 'third','onset','evolution','acoustics','BinauralDecoder'){
         Invoke-LabReaper "-renderproject `"$lab\$name.rpp`""
     }
     python tools/compare.py $lab --onset
@@ -45,7 +45,7 @@ if($OnsetOnly){
 (Get-Content tests/legacy2.rpp -Raw).Replace('OUTPUT_PATH',"$lab\legacy2.wav") | Set-Content "$lab/legacy2.rpp" -Encoding utf8NoBOM
 (Get-Content tests/legacy3.rpp -Raw).Replace('OUTPUT_PATH',"$lab\legacy3.wav") | Set-Content "$lab/legacy3.rpp" -Encoding utf8NoBOM
 $fixtures='legacy','legacy2','legacy3','spatial','third','first','hoa4','hoa16','earthird','earfirst','sweep4','sweep16','BinauralDecoder'
-$fixtures+='onset','evolution','roomSend','earlyOnly','roomInsert','wetInsert','roomFull','iemRoom','iemEarly','iemFirst','iemThird','iemSourceLeft','iemSourceRight','iemMemory','iemHard','iemSoft','iemSmall','iemLarge'
+$fixtures+='onset','evolution','acoustics','roomSend','earlyOnly','roomInsert','wetInsert','roomFull','iemRoom','iemEarly','iemFirst','iemThird','iemSourceLeft','iemSourceRight','iemMemory','iemHard','iemSoft','iemSmall','iemLarge'
 $fixtures+='frontal','left','right','upper','lower','horizon','poles','brightTop','brightBase','rotate','orbitYaw','iem16','iem64','iemOrbit','iemDiffuse','sparta_ambiBIN'
 foreach($name in $fixtures){
     $file="$lab\$name.rpp"

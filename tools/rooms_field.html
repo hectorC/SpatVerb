@@ -1,0 +1,17 @@
+<style>
+#field{margin-top:20px;background:#172328;border-radius:10px;padding:14px 18px}
+#decayTitle{font-size:13px;font-weight:600;letter-spacing:.04em;color:#a8c3cc}
+#decayBands:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin-top:6px}
+#decayBands output{float:right;font:15px/1.55 Consolas,monospace}
+#decayBands i{display:block;clear:both;background:#37494f;height:5px;margin-top:6px;border-radius:4px}
+#decayBands em{display:block;height:100%;border-radius:4px;background:#93e5cd}
+@media(max-width:480px){#decayBands output{float:none;display:block}}
+</style>
+<section id="field" hidden>
+<div id="decayTitle"></div>
+<div id="decayBands">
+<div>Low <output id="band0"></output><i><em id="bar0"></em></i></div>
+<div>Mid <output id="band1"></output><i><em id="bar1"></em></i></div>
+<div>High <output id="band2"></output><i><em id="bar2"></em></i></div>
+</div>
+</section>
