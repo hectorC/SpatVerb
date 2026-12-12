@@ -22,9 +22,9 @@ class Processor final : public AudioProcessor {
         list.add(std::make_unique<AudioParameterBool>(ParameterID{"silence",1},"Mute wet",false));
         list.add(std::make_unique<AudioParameterBool>(ParameterID{"hoa",2},"Ambisonic input (ignore mono)",false));
         number("memory","HOA directional onset (%)",0,100,35,50);
-        number("diffuse","Diffusion (%)",0,100,85,50);
+        number("diffuse","Diffusion (%)",0,100,100,50);
         number("low","Low decay ratio",.25f,2,1.1f,1);
-        number("high","High decay ratio",.1f,1.5f,.65f,1);
+        number("high","High decay ratio",.1f,1.5f,.42f,1);
         number("motion","Movement (%)",0,100,15,50);
         number("speed","Movement rate (Hz)",.02f,1,.15f,.2f);
         list.add(std::make_unique<AudioParameterChoice>(ParameterID{"size",2},"Network",StringArray{"16 lines","32 lines","64 lines"},1,
@@ -161,7 +161,7 @@ public:
             else if(id=="pre") v=r->convertTo0to1(field?45.f:hall?18.f:0.f);
             else if(id=="low") v=r->convertTo0to1(hall?1.1f:1.f);
             else if(id=="high") v=r->convertTo0to1(field?.8f:hall?.65f:1.f);
-            else if(id=="diffuse") v=field?1.f:hall?.85f:0.f;
+            else if(id=="diffuse") v=(field||hall)?1.f:0.f;
             else if(id=="motion") v=field?.4f:hall?.15f:0.f;
             else if(id=="size") v=field?1.f:hall?.5f:0.f;
             else if(id=="long") v=field?1.f:0.f;
@@ -214,7 +214,7 @@ public:
     }
     void getStateInformation(MemoryBlock& dest) override {
         auto v=state.copyState();
-        v.setProperty("schema",4,nullptr);
+        v.setProperty("schema",6,nullptr);
         v.setProperty("seed",String(sv::Return::seed),nullptr);
         v.setProperty("network","fdn-v2",nullptr);
         copyXmlToBinary(*v.createXml(),dest);
@@ -223,7 +223,7 @@ public:
         auto xml=getXmlFromBinary(data,size);
         if(!xml || !xml->hasTagName("SpatVerb") || xml->getStringAttribute("seed")!=String(sv::Return::seed)) return;
         int schema=xml->getIntAttribute("schema");
-        if(schema<1 || schema>4 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
+        if(schema<1 || schema>6 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
         auto v=ValueTree::fromXml(*xml);
         if(schema==1) {
             if(v.getNumChildren()!=9) return;
@@ -248,6 +248,12 @@ public:
                 v.appendChild(ValueTree("PARAM",{{"id",param->paramID},
                     {"value",param->convertFrom0to1(param->getDefaultValue())}}),nullptr);
             }
+        }
+        // Only 0.5.0 stored a diffuser choice. Preserve its amount and tone.
+        if(schema==5) {
+            auto choice=v.getChildWithProperty("id","diffuser");
+            if(!choice.hasType("PARAM")) return;
+            v.removeChild(choice,nullptr);
         }
         if(v.getNumChildren()!=getParameters().size()) return;
         for(auto* param:getParameters()) {

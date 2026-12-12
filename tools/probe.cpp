@@ -14,8 +14,8 @@ void bench(bool quality=false,bool spatial=false,bool room=false) {
     for(int mode=0;mode<(quality?6:1);mode++){
     if(quality) {
         settings.lines=16<<(mode/2);
-        settings.spatial=mode%2; settings.diffusion=.85f; settings.low=1.1f;
-        settings.high=.65f; settings.movement=.15f;
+        settings.spatial=mode%2; settings.diffusion=1; settings.low=1.1f;
+        settings.high=.42f; settings.movement=.15f;
         if(spatial) settings.space={80,80,90,30,25,-20,true,3,-9,45,30,-60};
         if(room) {
             settings.spatial=false;
@@ -36,7 +36,7 @@ void bench(bool quality=false,bool spatial=false,bool room=false) {
             auto start=Clock::now();
             for(auto& room:rooms) {
                 room.configure(settings);
-                for(int j=0;j<block;++j) checksum+=room.tick(j==0?0.01f:0.f,j==0?plane(1,0,0):Frame{})[j%16];
+                for(int j=0;j<block;++j) checksum+=room.tick(j==0?0.01f:0.f,j==0?plane(.36f,.48f,.8f):Frame{})[j%16];
             }
             auto ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
             if(n>=0) times.push_back(ms);

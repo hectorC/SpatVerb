@@ -8,6 +8,35 @@ using namespace sv;
 #define CHECK(x) do { if(!(x)){std::cerr<<__LINE__<<" failed: "<<#x<<'\n';std::exit(1);} }while(0)
 #include "space.h"
 #include "room.h"
+void balancedTest() {
+    for(int rate:{44100,48000,96000,192000}) {
+        Diffuser d;
+        d.prepare(rate);
+        Diffuser::Send impulse{};
+        impulse[0]=1;
+        impulse[16]=-.5f;
+        double power=0,early=0;
+        int delay=rate/4;
+        for(int i=0;i<delay+rate/40+300;i++) {
+            d.put(i==0?impulse:Diffuser::Send{});
+            auto y=d.get(delay,0,0,1,17);
+            if(i<delay) CHECK(y==Diffuser::Send{});
+            if(i==delay) CHECK(y[0]!=0);
+            if(i>=delay+rate/40) CHECK(std::abs(y[0])<1.e-6);
+            CHECK(y[16]==-.5f*y[0] && y[1]==0);
+            power+=y[0]*y[0];
+            if(i<delay+rate/200) early+=y[0]*y[0];
+        }
+        CHECK(std::abs(power-1)<1.e-5 && early>.1 && early<.95);
+        d.put(impulse);
+        CHECK(d.get(0,0,0,0,17)==impulse);
+        d.clear();
+        for(int i=0;i<rate/40+100;i++) {
+            d.put({});
+            CHECK(d.get(0,0,0,1,17)==Diffuser::Send{});
+        }
+    }
+}
 void freezeTest(int seconds) {
     for(int n:{16,32,64}) {
         Return r;r.prepare(48000);
@@ -67,12 +96,13 @@ int main(int argc,char** argv){
     if(argc>1 && std::string(argv[1])=="extended"){extended();return 0;}
     if(argc>1){freezeTest(600);return 0;}
     freezeTest(2);
+    balancedTest();
     testSpace();
     testRoom();
     for(int n:{16,32,64}) for(int k:{4,16}) {
         Return r;r.prepare(48000);
         Settings p;
-        p.lines=n;p.spatial=true;p.width=k;p.diffusion=.85f;
+        p.lines=n;p.spatial=true;p.width=k;p.diffusion=1;
         p.movement=.3f;p.low=1.2f;p.high=.55f;
         for(int c=0;c<k;c++){
             r.clear();r.configure(p);
@@ -89,6 +119,7 @@ int main(int argc,char** argv){
         }
         for(int t=0;t<48000;t++){
             if(t%1601==0){
+                p.diffusion=(t/1601)%7<4?1.f:0.f;
                 p.lines=16<<((t/1601)%3);
                 p.high=t%2?.1f:1.5f;p.low=t%2?2.f:.25f;
                 p.rt=t%2?80.f:.15f;p.preMs=t%2?250.f:0.f;

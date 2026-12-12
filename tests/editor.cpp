@@ -19,6 +19,10 @@ int main(int argc,char** argv) {
     CHECK(network && network->isVisible() && network->getNumItems()==3);
     CHECK(network->getText()=="32 lines");
     auto* param=processor->getParameters()[16];
+    CHECK(!findControl<ComboBox>(*panel,"diffuser"));
+    CHECK(findControl<Slider>(*panel,"diffuse")->getValue()==100);
+    CHECK(std::abs(findControl<Slider>(*panel,"high")->getValue()-.42)<1.e-5);
+    CHECK(processor->getParameters().size()==55);
     CHECK(param->getName(64)=="Network" && !param->isAutomatable());
     for(int i=0;i<3;++i) {
         panel->setSize(460+i*150,380+i*200);

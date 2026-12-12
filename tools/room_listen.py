@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 
-out=Path("results/v4")
+out=Path("results/v5")
 groups=[
  ("Signal paths",[
   ("BinauralDecoder-wet","Late only","The existing shared return. No directional early reflections.",0),
@@ -73,7 +73,7 @@ assert int(scenes["iemEarly"]["arrivals"][0][0]*48)==host["earlyOnly"]["first_sa
 
 page="""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SpatVerb 0.4 · Room studies</title>
+<title>SpatVerb 0.5 · Room studies</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10191d;color:#ebf2f1;font:16px/1.45 system-ui}
 main{max-width:1100px;margin:auto;padding:36px 5%}
@@ -90,7 +90,7 @@ audio{width:100%;margin:14px 0;display:block}svg{width:100%;overflow:visible}#de
 @media(max-width:730px){main{padding:20px 4%}.grid{display:flex;flex-direction:column;gap:10px}article{position:static;order:-1;padding:16px}nav div{display:inline-block;margin-right:8px}button{font-size:14px}#details{min-height:0}}
 </style>
 <main>
-<header><small>SPATVERB &nbsp; / &nbsp; 0.4.0 &nbsp; / &nbsp; HEADPHONES</small>
+<header><small>SPATVERB &nbsp; / &nbsp; 0.5.0 &nbsp; / &nbsp; HEADPHONES</small>
 <h1>Room studies</h1>
 <p>Start at low volume. Switch examples during playback to compare the same moment. All clips are level-matched third-order IEM binaural renders from REAPER. Only Room Insert includes direct sound.</p></header>
 <div class="grid"><nav aria-label="Listening examples"></nav>

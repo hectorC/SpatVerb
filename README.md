@@ -1,9 +1,13 @@
-# SpatVerb 0.4.0 · Windows development build
+# SpatVerb 0.5.1 · Windows development build
+
+Balanced FIR is the only diffuser. On **Decay**, leave **Diffusion** at **100%** and use **High decay ratio 0.42** for the new default (D) or **0.65** for the brighter version (B).
+
+[Diffuser design and verification](docs/diffusion.md)
 
 The default **Shared return** remains wet only. For a positioned mono source, open **Room** and choose **Room Send** to add reflections or **Room Insert** to blend the encoded direct sound. Adjust geometry in **Positions** and absorption in **Surfaces**. Ambisonic input bypasses the room model.
 
-- [Room studies for headphones](results/v4/listen.html) and [room controls and tests](docs/room.md)
-- [Windows VST3 bundle](results/SpatVerb-0.4.0-win64.zip) and [single-file VST3](results/0.4.0/SpatVerb.vst3)
+- [Room studies for headphones](results/v5/listen.html) and [room controls and tests](docs/room.md)
+- [Windows VST3 bundle](results/SpatVerb-0.5.1-win64.zip) and [single-file VST3](results/0.5.1/SpatVerb.vst3)
 
 Open **Space** for envelopment, directional bias, vertical distribution, upper and lower high-frequency colour and wet rotation. **Reset space** restores the original field without clearing the reverb. Existing diffusion, decay and network settings are preserved.
 
@@ -52,25 +56,26 @@ $archive=(Resolve-Path build/JUCE.zip).Path.Replace('\','/')
 cmake --preset win "-DJUCE_URL=$archive"
 ~~~
 
-For host validation install REAPER, EAR HOA, IEM BinauralDecoder and SPARTA ambiBIN. The script creates an isolated REAPER configuration in build, copies the local plugin scan cache and SPARTA decoder there if available, and generates and renders fresh projects. Allow time for a first scan. An absent suite skips its test. The 0.3 and 0.4 listening pages require IEM. See results/v4/host.json for actual coverage. Supply your own pluginval executable on PATH. Run both builds and the original report and orbit generators first.
+For host validation install REAPER, EAR HOA, IEM BinauralDecoder and SPARTA ambiBIN. The script creates an isolated REAPER configuration in build, copies the local plugin scan cache and SPARTA decoder there if available, and generates and renders fresh projects. Allow time for a first scan. An absent suite skips its test. The 0.3 and 0.4 listening pages require IEM. See results/v5/host.json for actual coverage. Supply your own pluginval executable on PATH. Run both builds and the original report and orbit generators first.
 
 ~~~powershell
 $vst=(Resolve-Path build/win/SpatVerb_artefacts/Release/VST3/SpatVerb.vst3).Path
 pluginval.exe --strictness-level 10 --validate $vst
+python tools/balanced.py
 python tools/quality.py
 build/headless/Release/checks.exe freeze
 build/headless/Release/checks.exe extended
 python tools/space.py
 build/headless/Release/probe.exe space-profile | Set-Content results/v3/profile.csv -Encoding utf8NoBOM
 pwsh -File tools/host.ps1
-build/headless/Release/probe.exe room-profile | Set-Content results/v4/profile.csv -Encoding utf8NoBOM
-python tools/space_listen.py results/v4
+build/headless/Release/probe.exe profile | Set-Content results/v5/profile.csv -Encoding utf8NoBOM
+python tools/space_listen.py results/v5
 python tools/room_listen.py
 ~~~
 
 ## Install locally
 
-Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for the Room tab. The following commands are for a fresh per-user install.
+Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for Diffusion on the Decay tab. The following commands are for a fresh per-user install.
 
 ~~~powershell
 $dir=Join-Path $env:LOCALAPPDATA 'Programs/Common/VST3'

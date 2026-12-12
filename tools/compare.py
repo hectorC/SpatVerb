@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 lab=Path(sys.argv[1])
-out=Path("results/v4")
+out=Path("results/v5")
 out.mkdir(exist_ok=True,parents=True)
 log=(lab/"fixture.log").read_text()
 assert "width 16 16" in log and "EAR failed" not in log
@@ -22,6 +22,7 @@ for name,k,pre in fixtures+[(n,16,0) for n in rooms]:
     hoa=name.startswith("hoa")
     (read("ids"+str(k)) if hoa else read("pulse")).astype("f").tofile(lab/"ref.in")
     args=[] if name=="legacy" else ["32",".85","1.1",".65",".15",".15",str(int(hoa)),".35"]
+    if not name.startswith("legacy"): args[1:4]=["1","1.1",".42"]
     if name in ("spatial","legacy3"): args+="80 80 90 30 25 -20 1 3 -9 45 30 -60".split()
     if name in rooms:
         room=[1,100,-12,0,0,0,0,2,25,12,9,5,67,50,32,50,50,32,25,25,25,25,15,45]
@@ -55,8 +56,6 @@ for name,skip in [("BinauralDecoder",0),("iem16",0),("iem64",0),("iemOrbit",0),(
     assert np.max(abs(mix))<.9
     for label,data in [("wet",wet),("mix",mix)]:
         wavfile.write(out/(name+"-"+label+".wav"),48000,data.astype("f"))
-assert np.array_equal(read("legacy2"),read("third"))
-assert np.array_equal(read("legacy3"),read("spatial"))
 assert np.array_equal(read("wetInsert"),read("roomSend"))
 assert result["roomInsert"]["first_sample"]==0
 assert result["roomSend"]["first_sample"]==result["earlyOnly"]["first_sample"]>0

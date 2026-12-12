@@ -1,12 +1,11 @@
 #pragma once
 #include "acoustic/Network.h"
+#include "acoustic/Balanced.h"
 #include <atomic>
 
 namespace sv {
 // One common FIR for all ACN channels preserves the spatial ratios of each arrival.
 class Diffuser {
-    struct Tap {int delay; float gain;};
-    std::array<Tap,150> taps{};
     // Signed one-based positions from the seed 19 experiment at 48 kHz.
     static constexpr int pattern[]={
         1,-12,-19,-32,36,43,56,57,68,75,81,94,104,111,-115,-125,135,-139,148,-160,
@@ -23,6 +22,8 @@ public:
     using Send=std::array<float,17>;
 private:
     std::vector<Send> buffer;
+    Balanced balanced;
+    double kernelRate=0;
     int pos=0,age=0;
     const Send& read(int lag) const {
         static constexpr Send zero{};
@@ -32,38 +33,31 @@ private:
     }
 public:
     void prepare(double fs) {
-        buffer.resize(int(fs*.28)+4);
-        double power=0;
-        static_assert(std::size(pattern)==150);
-        for(int i=0;i<150;i++) {
-            int n=std::abs(pattern[i])-1;
-            float g=float(std::copysign(std::exp(-n/600.),pattern[i]));
-            taps[i]={int(std::round(n*fs/48000)),g};
-            power+=g*g;
+        if(fs!=kernelRate) {
+            balanced.prepare(balancedKernel(fs,pattern));
+            kernelRate=fs;
         }
-        for(auto& t:taps) t.gain/=float(std::sqrt(power));
+        buffer.resize(int(fs*.25)+2);
         clear();
     }
-    void clear(){pos=0;age=0;}
+    void clear(){pos=0;age=0;balanced.clear();}
     void put(const Send& x) {
         if(++pos==int(buffer.size())) pos=0;
         if(age<int(buffer.size())) ++age;
         buffer[pos]=x;
     }
-    Send get(int lag,float amount,int n) const {
+    Send get(int lag,int pending,float fade,float amount,int n) {
         Send y=read(lag);
-        if(amount==0) return y;
-        Send wet{};
-        if(n==1) {
-            for(auto t:taps) wet[0]+=read(lag+t.delay)[0]*t.gain;
-        } else for(auto t:taps) {
-            auto& x=read(lag+t.delay);
-            for(int j=1;j<17;j++) wet[j]+=x[j]*t.gain;
-            wet[0]+=x[0]*t.gain;
+        if(fade>0) {
+            const auto& alt=read(pending);
+            for(int j=0;j<n;j++) y[j]+=(alt[j]-y[j])*fade;
         }
         float dry=1-amount;
-        float g=1/std::sqrt(dry*dry+amount*amount+2*dry*amount*taps[0].gain);
-        for(int j=0;j<n;j++) y[j]=(dry*y[j]+amount*wet[j])*g;
+        float g=1/std::sqrt(dry*dry+amount*amount+2*dry*amount*balanced.first());
+        for(int j=0;j<n;j++) {
+            float wet=balanced.tick(j,y[j]);
+            y[j]=(dry*y[j]+amount*wet)*g;
+        }
         return y;
     }
 };
@@ -149,15 +143,11 @@ public:
         diffuser.put(src);
         if(!fade && lag!=desired) {pending=desired; fade=duration;}
         float amount=density.next();
-        if(blend>0) hoaHistory=int(fs*.28)+4;
+        if(blend>0) hoaHistory=int(fs*.28)+256;
         int n=hoaHistory>0?17:1;
         if(hoaHistory>0) --hoaHistory;
-        auto u=diffuser.get(lag,amount,n);
-        if(fade) {
-            auto alt=diffuser.get(pending,amount,n);
-            for(int j=0;j<n;j++) u[j]+=(alt[j]-u[j])*(1.f-float(fade)/duration);
-            if(!--fade) lag=pending;
-        }
+        auto u=diffuser.get(lag,pending,fade?1.f-float(fade)/duration:0.f,amount,n);
+        if(fade && !--fade) lag=pending;
         Frame excitation{},early{};
         if(filled==int(reflections.size())) early=reflections[index];
         else ++filled;
