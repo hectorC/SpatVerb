@@ -1,0 +1,61 @@
+void evolutionTest() {
+    for(int width:{4,16}) {
+        Return ref,changed;
+        ref.prepare(48000);changed.prepare(48000);
+        Settings p;
+        p.diffusion=1;p.lines=32;p.width=width;p.rt=2.4f;p.movement=.15f;
+        ref.configure(p);
+        p.evolution={1,1,1.6f,90,0,0,0,.08f};
+        changed.configure(p);
+        double early=0,error=0;
+        for(int i=0;i<12000;i++) {
+            auto a=ref.tick(i==0),b=changed.tick(i==0);
+            CHECK(a[0]==b[0]);
+            if(i<912) CHECK(b==Frame{});
+            for(int j=width;j<16;j++) CHECK(b[j]==0);
+            if(i>=912 && i<1800) {
+                early+=b[0]*b[0];
+                error+=(b[1]-b[0])*(b[1]-b[0])+b[2]*b[2]+b[3]*b[3];
+            }
+        }
+        CHECK(early>0 && error<early*1.e-10);
+        for(int sign:{1,-1}) {
+            changed.clear();
+            p.evolution={sign>0?1.6f:.55f,sign>0?.55f:1.6f};
+            changed.configure(p);
+            double up=0,down=0;
+            for(int i=0;i<55000;i++) {
+                auto b=changed.tick(i==0);
+                if(i<35000) continue;
+                up+=(b[0]+b[2])*(b[0]+b[2]);
+                down+=(b[0]-b[2])*(b[0]-b[2]);
+            }
+            CHECK(sign>0?up>down*1.5:down>up*1.5);
+        }
+    }
+    Return r;
+    r.prepare(44100);
+    Settings p;
+    p.spatial=true;p.lines=64;p.rt=8;p.modulation=.18f;p.movement=.25f;
+    p.buildupMs=210;p.texture=.3f;p.diffusion=1;
+    for(int i=0;i<90000;i++) {
+        if(i%701==0) {
+            p.evolution=i/701%3?Evolution{1.7f,.25f,.6f,65,30,-90,75,.17f}:Evolution{};
+            r.configure(p);
+        }
+        Frame input{};
+        input[i%16]=.02f;
+        for(float v:r.tick(0,input)) CHECK(std::isfinite(v) && std::abs(v)<1);
+    }
+    p.evolution={1.7f,.25f,.6f,65,30,-90,75,.17f};
+    p.freeze=true;
+    r.configure(p);
+    for(int t=0;t<20000;t++) r.tick(0);
+    double initial=r.energy();
+    for(int t=0;t<44100;t++) r.tick(1);
+    CHECK(initial>0 && std::abs(10*std::log10(r.energy()/initial))<.005);
+    r.clear();p.freeze=false;r.configure(p);
+    for(int t=0;t<44100;t++) CHECK(r.tick(0)==Frame{});
+    CHECK(!r.faults.load());
+    std::cout<<"Vertical decay, expansion, automation and freeze passed\n";
+}

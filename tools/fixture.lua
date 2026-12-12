@@ -67,6 +67,14 @@ save("third")
 for i=55,57 do r.TrackFX_SetParamNormalized(t,fx,i,.5) end
 save("onset")
 for i=55,57 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
+local evolution={1,0,.5,.75,.5,0,.5,.5}
+local original={}
+for j,v in ipairs(evolution) do
+  original[j]=r.TrackFX_GetParamNormalized(t,fx,57+j)
+  r.TrackFX_SetParamNormalized(t,fx,57+j,v)
+end
+save("evolution")
+for j,v in ipairs(original) do r.TrackFX_SetParamNormalized(t,fx,57+j,v) end
 room("roomSend",{[31]=.5})
 room("earlyOnly",{[31]=.5,[36]=1})
 room("roomInsert",{[31]=1,[32]=.5})

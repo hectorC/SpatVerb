@@ -7,7 +7,7 @@
 #include <stdexcept>
 using namespace sv;
 using Clock=std::chrono::steady_clock;
-void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=false) {
+void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=false,bool evolve=false) {
     Settings settings;
     if(quality) std::cout<<"lines,input,";
     std::cout<<"rate,block,instances,p99_ms,worst_ms,checksum\n";
@@ -16,6 +16,7 @@ void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=fals
         settings.lines=16<<(mode/2);
         settings.spatial=mode%2; settings.diffusion=1; settings.low=1.1f;
         settings.high=.42f; settings.movement=.15f;
+        if(evolve) settings.evolution={1.5f,.65f,.65f,60,15,55,70,.13f};
         if(onset) {settings.buildupMs=210;settings.texture=.32f;settings.modulation=.18f;}
         if(spatial) settings.space={80,80,90,30,25,-20,true,3,-9,45,30,-60};
         if(room) {
@@ -49,12 +50,23 @@ void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=fals
     }
 }
 int main(int argc,char** argv) try {
+    if(argc==2 && std::string(argv[1])=="evolve-profile") {bench(true,false,false,false,true);return 0;}
     if(argc==2 && std::string(argv[1])=="onset-profile") {bench(true,false,false,true);return 0;}
     if(argc==2 && std::string(argv[1])=="room-profile") {bench(true,true,true);return 0;}
     if(argc==2 && std::string(argv[1])=="space-profile") {bench(true,true);return 0;}
     if(argc==2 && std::string(argv[1])=="profile") {bench(true);return 0;}
     if(argc==2 && std::string(argv[1])=="bench") {bench();return 0;}
     Settings s;
+    if(argc>=10 && std::string(argv[argc-9])=="--evolve") {
+        auto read=[&](int offset,float lo,float hi){
+            float v=std::stof(argv[argc-9+offset]);
+            if(!(v>=lo && v<=hi)) throw std::runtime_error("Invalid evolution setting");
+            return v;
+        };
+        s.evolution={read(1,.25f,2),read(2,.25f,2),read(3,0,5),read(4,-180,180),
+                     read(5,-90,90),read(6,-100,100),read(7,0,180),read(8,.01f,.5f)};
+        argc-=9;
+    }
     if(argc>=5 && std::string(argv[argc-4])=="--onset") {
         s.buildupMs=std::stof(argv[argc-3]);
         s.texture=std::stof(argv[argc-2]);
@@ -63,7 +75,7 @@ int main(int argc,char** argv) try {
              s.modulation>=0 && s.modulation<=1)) throw std::runtime_error("Invalid onset setting");
         argc-=4;
     }
-    if(argc!=9 && argc!=17 && argc!=29 && argc!=53) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll [24 room parameters]]] [--onset ms texture modulation] | bench");
+    if(argc!=9 && argc!=17 && argc!=29 && argc!=53) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll [24 room parameters]]] [--onset ms texture modulation] [--evolve upper lower seconds az el tone width rate] | bench");
     std::ifstream in(argv[1],std::ios::binary);
     int rate=std::stoi(argv[3]),block=std::stoi(argv[8]);
     s.rt=std::stof(argv[4]);s.preMs=std::stof(argv[5]);s.wetDb=std::stof(argv[6]);s.width=std::stoi(argv[7]);

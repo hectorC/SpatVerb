@@ -1,9 +1,13 @@
 """Pack a local, synchronised, lossless comparison with concealed repeats."""
-import io, json, base64
+import io, json, base64, sys
 from pathlib import Path
 import numpy as np
 import soundfile as sf
 from onset import sources, variants, clips, p, out, fs
+
+evolving='--evolve' in sys.argv
+if evolving:
+    from evolve import variants, p, out
 
 def encode(y):
     buf=io.BytesIO()
@@ -38,6 +42,17 @@ for key in variants:
         bank[i][key]=chunk
 (out/'levels.json').write_text(json.dumps(report,indent=2))
 template=Path(__file__).with_suffix('.html').read_text(encoding='utf8')
+prefix='evolve' if evolving else 'onset'
+modes=Path(__file__).with_name(prefix+'_modes.js').read_text(encoding='utf8')
+field=''
+if evolving:
+    maps=[{k:base64.b64encode((p/(name+'-'+k+'.map')).read_bytes()).decode()
+           for k in variants} for name,*_ in clips]
+    modes=modes.replace('%MAPS%',json.dumps(maps))
+    field=Path(__file__).with_name('evolve_field.html').read_text(encoding='utf8')
+template=template.replace('%MODES%',modes).replace('%FIELD%',field)
+template=template.replace('%TITLE%','How the field evolves' if evolving else 'Listen to the tail')
+template=template.replace('%BASELINE%','0.6.0' if evolving else '0.5.1').replace('%VERSION%','0.7' if evolving else '0.6')
 html=template.replace('%CLIPS%',json.dumps(clips)).replace('%SOUNDS%',json.dumps(bank))
 (out/'listen.html').write_text(html,encoding='utf8')
 print('Player bytes',len(html))

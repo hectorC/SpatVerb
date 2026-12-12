@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SpatVerb VERSION 0.6.0 LANGUAGES C CXX)
+project(SpatVerb VERSION 0.7.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(SPAT_PLUGIN "Build JUCE VST3" ON)

@@ -7,6 +7,9 @@
 #include <vector>
 
 namespace sv {
+struct Evolution {
+    float upper=1,lower=1,expansion=0,azimuth=0,elevation=0,focusTone=0,sway=0,rate=.08f;
+};
 struct Settings {
     float rt=1.8f, preMs=0, inputDb=0, wetDb=-12;
     bool mute=false, n3d=false;
@@ -19,6 +22,7 @@ struct Settings {
     RoomSettings room{};
     bool muteWet=false;
     float buildupMs=0,texture=0,modulation=0;
+    Evolution evolution{};
 };
 
 struct Delay {
@@ -30,9 +34,11 @@ struct Delay {
 struct Absorption {
     Ramp low,mid,high;
     float l=0,h=0;
-    void set(double seconds,Settings p,int ramp) {
+    void set(double seconds,const Settings& p,int ramp,float fade) {
         auto g=[&](float t){
-            return p.freeze?1.f:float(std::pow(10.,-3.*seconds/std::clamp(t,.15f,80.f)));
+            double db=-3.*seconds/std::clamp(t,.15f,80.f);
+            if(fade>0) db-=seconds/fade;
+            return p.freeze?1.f:float(std::pow(10.,db));
         };
         low.set(g(p.rt*p.low),ramp);
         mid.set(g(p.rt),ramp);
@@ -70,7 +76,7 @@ struct Drift {
         x=std::cos(phase);y=std::sin(phase);
         c=std::cos(step);s=std::sin(step);past=0;
     }
-    float read(const Delay& d,int age,float r,float amount) {
+    float read(const Delay& d,int age,float r,float amount,const Delay* parent,int parentAge) {
         float before=past;past=r;
         if(amount==0) return r;
         double nx=x*c-y*s;
@@ -80,9 +86,10 @@ struct Drift {
         float t=offset-n;
         auto at=[&](int k) {
             if(k<0) return before;
-            if(age<size-k) return 0.f;
             int j=d.pos+k;
-            return d.data[j<size?j:j-size];
+            if(j>=size) j-=size;
+            if(age<size-k) return parent && parentAge>=size-k?parent->data[j]:0.f;
+            return d.data[j];
         };
         // Four-point, third-order Lagrange interpolation around [n,n+1].
         float a=at(n-1),b=at(n),c1=at(n+1),e=at(n+2);
@@ -103,6 +110,7 @@ class Network {
     double fs=48000;
     float a{},b{},norm{};
     Settings previous;
+    float lastFade=0;
     bool fresh=true;
     Ramp depth,variation;
     void mix(Vector& v) const {
@@ -170,10 +178,22 @@ public:
         for(auto& r:rotations) r={};
         for(int i=0;i<count/2;i++) drift[i].prepare(i,fs);
     }
-    void configure(Settings p) {
+    // Copy filter and modulation state only. While filling the new delay
+    // lines, read any older samples from the parent before it advances.
+    void follow(const Network& parent,bool inherit) {
+        age=0;
+        drift=parent.drift; rotations=parent.rotations; onset=parent.onset;
+        depth=parent.depth; variation=parent.variation;
+        previous=parent.previous;lastFade=parent.lastFade;fresh=false;
+        if(inherit) loss=parent.loss;
+        else for(auto& d:drift) d.past=0;
+        for(int i=0;i<count;i++) line[i].pos=parent.line[i].pos;
+    }
+    void configure(Settings p,float fade=0) {
         int ramp=fresh?0:int(fs*.08);
-        if(fresh || previous.rt!=p.rt || previous.low!=p.low || previous.high!=p.high || previous.freeze!=p.freeze)
-            for(int i=0;i<count;++i) loss[i].set(lengths[i]/fs,p,ramp);
+        if(fresh || fade!=lastFade || previous.rt!=p.rt || previous.low!=p.low || previous.high!=p.high || previous.freeze!=p.freeze)
+            for(int i=0;i<count;++i) loss[i].set(lengths[i]/fs,p,(!lastFade && fade>0)?0:ramp,fade);
+        lastFade=fade;
         depth.set(p.freeze?0.f:.35f*p.movement,ramp);
         variation.set(p.freeze?0.f:float(fs*.0015)*p.modulation,ramp);
         onset.configure(p.buildupMs,p.texture,fresh,p.buildupMs!=previous.buildupMs);
@@ -193,14 +213,16 @@ public:
         }
         return total;
     }
-    Frame tick(const Excitation& excitation,float gate) {
+    Frame tick(const Excitation& excitation,float gate,const Network* parent=nullptr) {
         float amount=variation.next();
         Vector f{},y{};
         for(int i=0;i<count;i++) {
             auto& d=line[i];
-            float r=age<lengths[i]?0.f:d.data[d.pos];
+            const Delay* old=parent?&parent->line[i]:nullptr;
+            int valid=parent?parent->age:0;
+            float r=age>=lengths[i]?d.data[d.pos]:valid>=lengths[i]?old->data[d.pos]:0.f;
             y[i]=observe[i]*r;
-            if(i%2) r=drift[i/2].read(d,age,r,amount);
+            if(i%2) r=drift[i/2].read(d,age,r,amount,old,valid);
             f[i]=loss[i].process(r,a,b);
         }
         mix(f);

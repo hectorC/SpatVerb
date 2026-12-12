@@ -9,6 +9,7 @@ using namespace sv;
 #include "space.h"
 #include "room.h"
 #include "onset.h"
+#include "evolve.h"
 void balancedTest() {
     for(int rate:{44100,48000,96000,192000}) {
         Diffuser d;
@@ -99,6 +100,7 @@ int main(int argc,char** argv){
     freezeTest(2);
     balancedTest();
     testOnset();
+    evolutionTest();
     testSpace();
     testRoom();
     for(int n:{16,32,64}) for(int k:{4,16}) {

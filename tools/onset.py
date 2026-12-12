@@ -56,16 +56,16 @@ def sources():
         dry.append(x)
     return dry
 
-def probe(x,settings,rt=2.4,block=127,program=exe):
-    x.astype('<f4').tofile(p/'in.bin')
-    cmd=[program,p/'in.bin',p/'field.bin',fs,rt,0,-12,16,block,32,1,1.1,.42,.15,.15,int(x.ndim==2),.35]
-    if settings is not None: cmd+=['--onset',*settings]
+def probe(x,settings,rt=2.4,block=127,program=exe,folder=p,option='--onset'):
+    x.astype('<f4').tofile(folder/'in.bin')
+    cmd=[program,folder/'in.bin',folder/'field.bin',fs,rt,0,-12,16,block,32,1,1.1,.42,.15,.15,int(x.ndim==2),.35]
+    if settings is not None: cmd+=[option,*settings]
     subprocess.check_output(list(map(str,cmd)))
-    y=np.fromfile(p/'field.bin','<f4').reshape(-1,16)
+    y=np.fromfile(folder/'field.bin','<f4').reshape(-1,16)
     assert y.shape==(len(x),16) and np.isfinite(y).all()
     return y
 
-def render(lab):
+def render(lab,variants=variants,p=p,option='--onset',analyse=None):
     lab=Path(lab).resolve()
     assert lab.name=='spatverb_lab'
     tpl=(lab/'BinauralDecoder.rpp').read_text()
@@ -80,12 +80,13 @@ def render(lab):
             if '--resume' in sys.argv:
                 assert sf.info(dest).frames==total*fs
                 continue
-            # Only generated, unadjusted decoder renders in build/v6.
+            # Only generated, unadjusted decoder renders in the specified lab folder.
             dest.unlink()
         print('Rendering',name,flush=True)
         with sf.SoundFile(src,'w',samplerate=fs,channels=16,subtype='FLOAT') as f:
-            for x,(_,length,rt,cut) in zip(dry,clips):
-                y=probe(x,settings,rt)
+            for x,(source,length,rt,cut) in zip(dry,clips):
+                y=probe(x,settings,rt,folder=p,option=option)
+                if analyse: analyse(y,name,source)
                 assert abs(y).max()*6<.99
                 f.write(y*6)
         project=re.sub('RENDER_FILE "[^"]+"',lambda m:f'RENDER_FILE "{dest}"',tpl)

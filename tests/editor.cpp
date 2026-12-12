@@ -22,7 +22,7 @@ int main(int argc,char** argv) {
     CHECK(!findControl<ComboBox>(*panel,"diffuser"));
     CHECK(findControl<Slider>(*panel,"diffuse")->getValue()==100);
     CHECK(std::abs(findControl<Slider>(*panel,"high")->getValue()-.42)<1.e-5);
-    CHECK(processor->getParameters().size()==58);
+    CHECK(processor->getParameters().size()==66);
     findControl<TextButton>(*panel,"Decay")->onClick();
     MemoryBlock onset;
     for(auto id:{"buildup","texture","modulation"}) {
@@ -64,6 +64,22 @@ int main(int argc,char** argv) {
     processor->setStateInformation(saved.getData(),int(saved.getSize()));
     CHECK(yaw->getValue()==90);
     reset->onClick();
+    auto* evolve=findControl<TextButton>(*panel,"Evolve");
+    auto* resetEvolve=findControl<TextButton>(*panel,"Reset evolution");
+    CHECK(evolve && resetEvolve);
+    evolve->onClick();
+    auto* expand=findControl<Slider>(*panel,"expansion");
+    auto* ratio=findControl<Slider>(*panel,"upperTime");
+    CHECK(expand && ratio && expand->isVisible() && expand->getWidth()>0);
+    CHECK(expand->getValue()==0 && ratio->getValue()==1);
+    expand->setValue(.85,sendNotificationSync);
+    ratio->setValue(1.45,sendNotificationSync);
+    processor->getStateInformation(saved);
+    resetEvolve->onClick();
+    CHECK(expand->getValue()==0 && ratio->getValue()==1);
+    processor->setStateInformation(saved.getData(),int(saved.getSize()));
+    CHECK(std::abs(expand->getValue()-.85)<.001 && std::abs(ratio->getValue()-1.45)<.001);
+    resetEvolve->onClick();
     auto* room=findControl<TextButton>(*panel,"Room");
     auto* mode=findControl<ComboBox>(*panel,"roomMode");
     CHECK(room && mode);
@@ -85,10 +101,16 @@ int main(int argc,char** argv) {
         auto id=dynamic_cast<RangedAudioParameter*>(param)->paramID;
         if(id!="size") CHECK(findControl<Component>(*panel,id));
     }
-    if(argc==2) {
+    if(argc>=2) {
+        if(argc==3) {
+            mode->setSelectedItemIndex(0,sendNotificationSync);
+            for(auto setting:{std::pair{"upperTime",1.6}, {"lowerTime",.55}, {"expansion",1.1},
+                              {"startAz",-55.}, {"startEl",-30.}, {"sway",75.}, {"swayRate",.12}})
+                findControl<Slider>(*panel,setting.first)->setValue(setting.second,sendNotificationSync);
+        }
         panel.reset();
         panel.reset(processor->createEditor());
-        findControl<TextButton>(*panel,"Room")->onClick();
+        findControl<TextButton>(*panel,argc==3?"Evolve":"Room")->onClick();
         auto image=panel->createComponentSnapshot(panel->getLocalBounds());
         auto file=File::getCurrentWorkingDirectory().getChildFile(argv[1]);
         FileOutputStream stream(file);

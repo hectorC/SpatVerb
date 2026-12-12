@@ -20,7 +20,7 @@ class Shape {
         Matrix basis{},inverse{};
     };
     Axis pitchAxis{},rollAxis{};
-    Matrix X{},Y{},Z{},latitude{};
+    Matrix X{},Y{},Z{},latitude{},hemisphere{};
     Frame history{};
     float pole=0;
     int samples=0,width=0;
@@ -86,7 +86,7 @@ class Shape {
         // degree 8 (two third-order fields and the quadratic elevation mask).
         constexpr double nodes[]={0,.5384693101056831,-.5384693101056831,.906179845938664,-.906179845938664};
         constexpr double weights[]={.5688888888888889,.4786286704993665,.4786286704993665,.2369268850561891,.2369268850561891};
-        X={};Y={};Z={};latitude={};pitchAxis={};rollAxis={};
+        X={};Y={};Z={};latitude={};hemisphere={};pitchAxis={};rollAxis={};
         for(int a=0;a<5;a++) for(int b=0;b<10;b++) {
             double az=2*std::numbers::pi*b/10;
             double r=std::sqrt(1-nodes[a]*nodes[a]);
@@ -96,6 +96,8 @@ class Shape {
                 float w=float(weights[a]/20)*p[j]/(scale(i,false)*scale(j,false));
                 float v=w*p[i];
                 X[i][j]+=v*x;Y[i][j]+=v*y;Z[i][j]+=v*z;
+                // Complementary cubic elevation masks, smooth at both poles.
+                hemisphere[i][j]+=.5f*v*z*(3-z*z);
                 latitude[i][j]+=v*(z*z-1.f/3);
                 // Rx(+90) maps +Z to -Y, Ry(+90) maps +Z to +X.
                 if(scale(i,false)==scale(j,false)) {
@@ -104,7 +106,7 @@ class Shape {
                 }
             }
         }
-        for(auto m:{&X,&Y,&Z,&latitude,&pitchAxis.basis,&pitchAxis.inverse,&rollAxis.basis,&rollAxis.inverse})
+        for(auto m:{&X,&Y,&Z,&latitude,&hemisphere,&pitchAxis.basis,&pitchAxis.inverse,&rollAxis.basis,&rollAxis.inverse})
             tidy(*m);
     }
 
@@ -145,6 +147,13 @@ public:
         colourDelta.set(.5f*(up-down),n);
         yaw.set(p.yaw,n); pitch.set(p.pitch,n); roll.set(p.roll,n);
     }
+    void split(Frame& upper,const Frame& lower,float blend) const {
+        Frame difference{};
+        for(int i=0;i<width;i++) difference[i]=lower[i]-upper[i];
+        auto vertical=multiply(hemisphere,difference,width);
+        for(int i=0;i<width;i++) upper[i]+=.5f*blend*(difference[i]-vertical[i]);
+    }
+    void sway(Frame& x,float angle) const {turn(x,width,angle);}
     void process(Frame& x) {
         int k=width;
         float a=weight[0].next(),b=weight[1].next(),c=weight[2].next();

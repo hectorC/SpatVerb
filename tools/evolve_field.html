@@ -1,0 +1,19 @@
+<style>
+#panorama{width:100%;height:120px;display:block;border-radius:7px}
+#field{margin:12px 0 0}
+#field small{font-size:13px}
+#field .labels{display:flex;justify-content:space-between;color:#b6cdd1;font-size:13px;margin:0 0 5px}
+#field .labels span{flex:1;text-align:center}
+#field .labels span:first-child,#field .labels span:last-child{flex:.5}
+#field .labels span:first-child{text-align:left}#field .labels span:last-child{text-align:right}
+#field[hidden],#showMap[hidden]{display:none}
+#showMap{margin-top:12px;color:#abc7c7;font-size:14px}
+main{padding-top:17px}h1{margin:12px 0}#guide{margin:10px 0;min-height:2.7em}
+#takes button{min-height:92px}footer{margin-top:12px}
+</style>
+<label id="showMap"><input id="show" type="checkbox" checked> Show the wet field</label>
+<div id="field">
+<div class="labels"><span>Rear</span><span>Left</span><span>Front</span><span>Right</span><span>Rear</span></div>
+<canvas width="1600" height="240" id="panorama" aria-label="Wet energy by direction, ceiling at the top and floor at the bottom"></canvas>
+<small>Ceiling at the top · Floor at the bottom · Brightest direction in each 100 ms window shown in mint</small>
+</div>

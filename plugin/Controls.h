@@ -49,19 +49,24 @@ class Controls final : public juce::Component {
     juce::TextButton mix{"Return"},tail{"Decay"},space{"Space"},reset{"Reset space"};
     juce::TextButton room{"Room"},positions{"Positions"},surfaces{"Surfaces"};
     juce::TextButton hard{"Reflective"},mixed{"Mixed"},soft{"Absorbent"};
-    juce::TextButton* tabs[6]{&mix,&tail,&space,&room,&positions,&surfaces};
+    juce::TextButton evolve{"Evolve"},resetEvolution{"Reset evolution"};
+    juce::Label evolutionInfo;
+    juce::TextButton* tabs[7]{&mix,&tail,&space,&room,&positions,&surfaces,&evolve};
     juce::Label note;
     juce::Label roomInfo;
     int page=0;
     void select(int next) {
         page=next;
-        for(int i=0;i<6;i++) tabs[i]->setToggleState(page==i,juce::dontSendNotification);
+        for(int i=0;i<7;i++) tabs[i]->setToggleState(page==i,juce::dontSendNotification);
         reset.setVisible(page==2);
-        roomInfo.setVisible(page>=3);
+        roomInfo.setVisible(page>=3 && page<6);
+        resetEvolution.setVisible(page==6);
+        evolutionInfo.setVisible(page==6);
         for(auto* b:{&hard,&mixed,&soft}) b->setVisible(page==5);
         note.setText(page==0?"Match ACN order, normalization and pins at both ends.":
             page==1?"Buildup spreads arrivals. Grain groups them. Modulation varies pitch.":
             page==2?"Positive angles turn left, tilt up and roll left toward the ceiling.":
+            page==6?"Expansion starts focused, then widens. Sway turns the late field.":
             page==3?"Room Send is wet only. Insert wet below 100% adds direct sound. HOA bypasses Room.":
             page==4?"From rear to front (+X), right to left (+Y), floor to ceiling (+Z).":
             "100% absorption removes that surface. These controls affect early reflections only.",juce::dontSendNotification);
@@ -69,6 +74,11 @@ class Controls final : public juce::Component {
         resized();
     }
 public:
+    void setEvolution(const juce::String& text,bool expanding,bool swaying) {
+        evolutionInfo.setText(text,juce::dontSendNotification);
+        for(int i=60;i<=62;i++) rows[i]->setEnabled(expanding);
+        rows[64]->setEnabled(swaying);
+    }
     void setRoomInfo(const juce::String& text) {
         roomInfo.setText(text,juce::dontSendNotification);
     }
@@ -79,7 +89,8 @@ public:
                      "upper","lower","yaw","pitch","roll",
                      "roomMode","roomWet","earlyDb","earlyMute","lateDb","lateMute","roomMemory","bounces",
                      "length","width","heightM","sx","sy","sz","lx","ly","lz",
-                     "rearWall","frontWall","rightWall","leftWall","floorWall","ceilingWall","wallHF"}) {
+                     "rearWall","frontWall","rightWall","leftWall","floorWall","ceilingWall","wallHF",
+                     "upperTime","lowerTime","expansion","startAz","startEl","focusTone","sway","swayRate"}) {
             auto* row=rows.add(new Row(state,id));
             body.addChildComponent(row);
         }
@@ -87,7 +98,18 @@ public:
             button->setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xff22695c));
             addAndMakeVisible(button);
         }
-        for(int i=0;i<6;i++) tabs[i]->onClick=[this,i]{select(i);};
+        for(int i=0;i<7;i++) tabs[i]->onClick=[this,i]{select(i);};
+        body.addChildComponent(evolutionInfo);
+        evolutionInfo.setColour(juce::Label::textColourId,juce::Colour(0xffa1e9d8));
+        body.addChildComponent(resetEvolution);
+        resetEvolution.onClick=[&state]{
+            for(auto id:{"upperTime","lowerTime","expansion","startAz","startEl","focusTone","sway","swayRate"}) {
+                auto* p=state.getParameter(id);
+                p->beginChangeGesture();
+                p->setValueNotifyingHost(p->getDefaultValue());
+                p->endChangeGesture();
+            }
+        };
         body.addChildComponent(reset);
         body.addChildComponent(roomInfo);
         roomInfo.setColour(juce::Label::textColourId,juce::Colour(0xffa1e9d8));
@@ -116,19 +138,21 @@ public:
         auto r=getLocalBounds();
         if(r.isEmpty()) return;
         auto head=r.removeFromTop(32);
-        int w=head.getWidth()/6;
+        int w=head.getWidth()/7;
         for(auto* b:tabs) b->setBounds(head.removeFromLeft(w).reduced(2));
         note.setBounds(r.removeFromBottom(28));
         scroll.setBounds(r);
-        constexpr int offsets[]={0,9,21,33,41,50,57};
+        constexpr int offsets[]={0,9,21,33,41,50,57,65};
         int begin=offsets[page],count=offsets[page+1]-begin;
-        int total=count+(page>=2)+(page==5);
+        int total=count+(page>=2)+(page>=5);
         int h=std::clamp(r.getHeight()/total,32,45);
         body.setSize(std::max(0,r.getWidth()-scroll.getScrollBarThickness()),h*total);
         auto area=body.getLocalBounds();
-        if(page>=3) roomInfo.setBounds(area.removeFromBottom(h));
+        if(page==6) evolutionInfo.setBounds(area.removeFromBottom(h));
+        else if(page>=3) roomInfo.setBounds(area.removeFromBottom(h));
         auto bottom=area.removeFromBottom(h);
         reset.setBounds(bottom.reduced(2));
+        resetEvolution.setBounds(bottom.reduced(2));
         int bw=bottom.getWidth()/3;
         for(auto* b:{&hard,&mixed,&soft}) b->setBounds(bottom.removeFromLeft(bw).reduced(2));
         for(int i=0;i<rows.size();i++) {

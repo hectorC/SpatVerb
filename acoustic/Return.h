@@ -1,5 +1,5 @@
 #pragma once
-#include "acoustic/Network.h"
+#include "acoustic/EvolvingTail.h"
 #include "acoustic/Balanced.h"
 #include <atomic>
 
@@ -63,7 +63,7 @@ public:
 };
 
 class Return {
-    std::array<Network,3> rooms;
+    std::vector<EvolvingTail> rooms;
     Diffuser diffuser;
     Excitation send;
     Shape shape;
@@ -87,8 +87,9 @@ public:
     void prepare(double rate) {
         fs=rate;
         duration=int(fs*.025);crossLength=int(fs*.25);
+        rooms.resize(3);
         for(int i=0;i<3;i++) rooms[i].prepare(rate,16<<i);
-        std::copy_n(rooms[0].lengths.begin(),16,lengths.begin());
+        std::copy_n(rooms[0].lengths().begin(),16,lengths.begin());
         diffuser.prepare(rate);
         send.prepare(rate);
         shape.prepare(rate);
@@ -106,7 +107,7 @@ public:
         fresh=true;
     }
     double energy() const {return rooms[active].energy();}
-    const auto& delays() const {return rooms[active].lengths;}
+    const auto& delays() const {return rooms[active].lengths();}
     void configure(Settings p) {
         shape.configure(p.space,p.width);
         room.configure(p.room,p.spatial);
@@ -163,9 +164,9 @@ public:
         if(++index==int(reflections.size())) index=0;
         transform(excitation);
         send.put(u[0],excitation);
-        auto y=rooms[active].tick(send,gate);
+        auto y=rooms[active].tick(send,gate,shape);
         if(cross) {
-            auto next=rooms[other].tick(send,gate);
+            auto next=rooms[other].tick(send,gate,shape);
             float k=1-float(cross)/crossLength;
             for(int i=0;i<16;i++) y[i]+=(next[i]-y[i])*k;
             if(!--cross) active=other;

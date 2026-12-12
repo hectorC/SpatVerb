@@ -4,7 +4,7 @@ import numpy as np
 from scipy.io import wavfile
 lab=Path(sys.argv[1])
 onset_only="--onset" in sys.argv[2:]
-out=Path("results/v6" if onset_only else "results/v5")
+out=Path("results/v7" if onset_only else "results/v5")
 out.mkdir(exist_ok=True,parents=True)
 log=(lab/"fixture.log").read_text()
 assert "width 16 16" in log and "EAR failed" not in log
@@ -21,12 +21,13 @@ fixtures=[("third",16,0),("first",4,60),("hoa4",4,0),("hoa16",16,0),("legacy",4,
 if onset_only:
     fixtures=[("third",16,0)]
     rooms={}
-for name,k,pre in fixtures+[("onset",16,0)]+[(n,16,0) for n in rooms]:
+for name,k,pre in fixtures+[("onset",16,0),("evolution",16,0)]+[(n,16,0) for n in rooms]:
     y=read(name)
     hoa=name.startswith("hoa")
     (read("ids"+str(k)) if hoa else read("pulse")).astype("f").tofile(lab/"ref.in")
     args=[] if name=="legacy" else ["32",".85","1.1",".65",".15",".15",str(int(hoa)),".35"]
     if not name.startswith("legacy"): args[1:4]=["1","1.1",".42"]
+    if name=="evolution": args+=["--evolve","2",".25",".8","90","0","-100","60",".1"]
     if name=="onset": args+=["--onset","130",".5",".5"]
     if name in ("spatial","legacy3"): args+="80 80 90 30 25 -20 1 3 -9 45 30 -60".split()
     if name in rooms:
@@ -48,6 +49,7 @@ for name,k,pre in fixtures+[("onset",16,0)]+[(n,16,0) for n in rooms]:
         assert err<1e-6 and not np.any(test[:,k:])
 if onset_only:
     assert not np.array_equal(read("third"),read("onset"))
+    assert not np.array_equal(read("third"),read("evolution"))
     audio=read("BinauralDecoder")
     assert audio.shape==(432000,2) and np.isfinite(audio).all() and np.any(audio[:,0]!=audio[:,1])
     (out/"host.json").write_text(json.dumps(result,indent=2))

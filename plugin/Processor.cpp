@@ -72,6 +72,14 @@ class Processor final : public AudioProcessor {
         number("buildup","Buildup (ms)",0,500,0,130);
         number("texture","Texture / grain (%)",0,100,0,50);
         number("modulation","Delay modulation (%)",0,100,0,50);
+        number("upperTime","Upper decay ratio",.25f,2,1,1);
+        number("lowerTime","Lower decay ratio",.25f,2,1,1);
+        number("expansion","Expansion (s)",0,5,0,.8f);
+        number("startAz","Start azimuth (deg)",-180,180,0,0);
+        number("startEl","Start elevation (deg)",-90,90,0,0);
+        number("focusTone","Focus lows / highs (%)",-100,100,0,0);
+        number("sway","Sway width (deg)",0,180,0,60);
+        number("swayRate","Sway rate (Hz)",.01f,.5f,.08f,.1f);
         return list;
     }
     State state{*this,nullptr,"SpatVerb",layout()};
@@ -83,6 +91,9 @@ class Processor final : public AudioProcessor {
         *low=raw("low"), *high=raw("high"), *motion=raw("motion"), *speed=raw("speed"),
         *size=raw("size"), *extended=raw("long"), *freeze=raw("freeze");
     std::atomic<float> *buildup=raw("buildup"),*texture=raw("texture"),*modulation=raw("modulation");
+    std::atomic<float> *upperTime=raw("upperTime"),*lowerTime=raw("lowerTime"),*expansion=raw("expansion"),
+        *startAz=raw("startAz"),*startEl=raw("startEl"),*focusTone=raw("focusTone"),
+        *sway=raw("sway"),*swayRate=raw("swayRate");
     float decay() const {return rt->load()*(extended->load()>.5f?4.f:1.f);}
     std::atomic<float> *mode=raw("roomMode"),*roomWet=raw("roomWet"),*earlyDb=raw("earlyDb"),
         *earlyMute=raw("earlyMute"),*lateDb=raw("lateDb"),*lateMute=raw("lateMute"),
@@ -120,6 +131,13 @@ public:
         return String(images.directMetres,2)+" m apart    /    "+String(images.count)+" reflections"
             +(images.count?"    /    first at "+String(1000*first/fs,2)+" ms":String());
     }
+    String evolutionInfo() const {
+        auto t=[&](float ratio){return String(std::clamp(decay()*ratio,.15f,80.f),2)+" s";};
+        return "Upper "+t(*upperTime)+"   /   Lower "+t(*lowerTime)
+             +(*expansion==0?"   /   Expansion off":"   /   Expansion "+String(*expansion,2)+" s");
+    }
+    bool expanding() const {return *expansion>0;}
+    bool swaying() const {return *sway>0;}
     void resetSpace() {
         for(int i=19;i<31;i++) {
             auto* p=getParameters()[i];
@@ -190,7 +208,8 @@ public:
             *diffuse*.01f,*low,*high,*motion*.01f,*speed,*freeze>.5f,spatial,*memory*.01f,
             16<<std::clamp(int(size->load()),0,2),
             {*envelopment,*bias,*azimuth,*elevation,*height,*spread,*colour>.5f,*upper,*lower,*yaw,*pitch,*roll},
-            roomSettings(),*silence>.5f,*buildup,*texture*.01f,*modulation*.01f});
+            roomSettings(),*silence>.5f,*buildup,*texture*.01f,*modulation*.01f,
+            {*upperTime,*lowerTime,*expansion,*startAz,*startEl,*focusTone,*sway,*swayRate}});
         int ramp=start?0:rate/50;
         gate.set(*silence>0.5f?0.f:1.f,ramp);
         fold.set(*source>0.5f && getTotalNumInputChannels()>1?0.5f:0.f,ramp);
@@ -221,7 +240,7 @@ public:
     }
     void getStateInformation(MemoryBlock& dest) override {
         auto v=state.copyState();
-        v.setProperty("schema",7,nullptr);
+        v.setProperty("schema",8,nullptr);
         v.setProperty("seed",String(sv::Return::seed),nullptr);
         v.setProperty("network","fdn-v2",nullptr);
         copyXmlToBinary(*v.createXml(),dest);
@@ -230,7 +249,7 @@ public:
         auto xml=getXmlFromBinary(data,size);
         if(!xml || !xml->hasTagName("SpatVerb") || xml->getStringAttribute("seed")!=String(sv::Return::seed)) return;
         int schema=xml->getIntAttribute("schema");
-        if(schema<1 || schema>7 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
+        if(schema<1 || schema>8 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
         auto v=ValueTree::fromXml(*xml);
         if(schema==1) {
             if(v.getNumChildren()!=9) return;
@@ -264,6 +283,10 @@ public:
         }
         if(schema<7) for(auto id:{"buildup","texture","modulation"})
             v.appendChild(ValueTree("PARAM",{{"id",id},{"value",0.f}}),nullptr);
+        if(schema<8) for(int i=58;i<66;i++) {
+            auto* r=static_cast<RangedAudioParameter*>(getParameters()[i]);
+            v.appendChild(ValueTree("PARAM",{{"id",r->paramID},{"value",r->convertFrom0to1(r->getDefaultValue())}}),nullptr);
+        }
         if(v.getNumChildren()!=getParameters().size()) return;
         for(auto* param:getParameters()) {
             auto* r=dynamic_cast<RangedAudioParameter*>(param);
@@ -282,7 +305,7 @@ public:
     bool producesMidi()const override{return false;}
     double getTailLengthSeconds()const override{
         if(*freeze>.5f) return std::numeric_limits<double>::infinity();
-        return std::max(*mode>.5f?1.3:0.,1.25+1.6*std::min(80.f,decay()*std::max({1.f,low->load(),high->load()})));
+        return std::max(*mode>.5f?1.3:0.,1.25+1.6*std::min(80.f,decay()*std::max(upperTime->load(),lowerTime->load())*std::max({1.f,low->load(),high->load()})));
     }
     int getNumPrograms()override{return 1;}
     int getCurrentProgram()override{return 0;}
@@ -304,6 +327,7 @@ class Panel final:public AudioProcessorEditor,private Timer {
     void timerCallback()override{
         title.setText(proc.status(),dontSendNotification);
         controls.setRoomInfo(proc.roomInfo());
+        controls.setEvolution(proc.evolutionInfo(),proc.expanding(),proc.swaying());
         auto db=[](float v){return Decibels::toString(Decibels::gainToDecibels(v),1);};
         meters.setText("In "+db(proc.inPeak.exchange(0))+"    Out "+db(proc.outPeak.exchange(0))
             +"    Faults "+String(proc.engine.faults.load()),dontSendNotification);

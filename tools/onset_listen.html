@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SpatVerb · 0.6 listening room</title>
+<title>SpatVerb · %VERSION% listening room</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101619;color:#edf5f4;font:16px/1.45 "Segoe UI",sans-serif}
 main{max-width:880px;margin:auto;padding:4vh 24px}header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -23,8 +23,8 @@ footer{margin-top:20px}footer button{font-size:14px}
 @media(max-width:620px){main{padding:18px 14px}#takes button{min-width:140px;min-height:100px}nav button{min-width:40%}button,select{padding:8px}#guide{min-height:0}.line{gap:10px}}
 </style>
 <main>
-<header>SPATVERB &nbsp; / &nbsp; 0.6 PREVIEW <small>IEM BinauralDecoder · 3rd order · 48 kHz</small></header>
-<div class="line"><h1>Listen to the tail</h1><button id="blind">Start blind test</button></div>
+<header>SPATVERB &nbsp; / &nbsp; %VERSION% PREVIEW <small>IEM BinauralDecoder · 3rd order · 48 kHz</small></header>
+<div class="line"><h1>%TITLE%</h1><button id="blind">Start blind test</button></div>
 <nav id="tests"></nav>
 <p id="guide"></p><div id="takes"></div>
 <section class="player">
@@ -32,18 +32,13 @@ footer{margin-top:20px}footer button{font-size:14px}
 <input aria-label="Playback position" type="range" id="seek" min="0" step=".01" value="0">
 <div class="line"><button id="play" disabled>Loading…</button><span id="clock"></span><button id="reset">Restart</button><button id="tail">Jump to tail</button></div>
 </section>
+%FIELD%
 <footer><span>Space plays or pauses. Press 1–4 to switch in sync.</span><span id="hint"></span></footer>
-<p id="note">Use headphones. Each clip uses the same dry signal and matched wet RMS. The instruments are synthesized and the voice is Windows speech synthesis. The reference uses the 0.5.1 defaults with the decay shown above.</p>
+<p id="note">Use headphones. Each clip uses the same dry signal and matched wet RMS. The instruments are synthesized and the voice is Windows speech synthesis. The reference uses the %BASELINE% defaults with the decay shown above.</p>
 </main>
 <script>
 const clips=%CLIPS%,raw=%SOUNDS%,ctx=new AudioContext({sampleRate:48000}),$=s=>document.getElementById(s);
-const modes=[
- ['Buildup','Try percussion. Does the sound bloom gradually after each hit, or do you hear a separate echo?',['reference','rise','slow']],
- ['Texture','Listen to the spaces between the hits. Do the groups of reflections add character or sound like flutter?',['reference','grain','clusters']],
- ['Modulation','Try piano and drone. Does the pitch stay steady? Listen for shimmer, roughness or a change in brightness.',['reference','drift','wide']],
- ['Combined','Compare the three effects together with the reference and buildup alone. Try the longer drone tail.',['reference','rise','combined']]
-];
-const names={reference:['Reference','All three off'],rise:['Short rise','130 ms'],slow:['Long rise','440 ms'],grain:['Some grain','55% texture'],clusters:['Clusters','100% texture'],drift:['Subtle drift','20% modulation'],wide:['Deep drift','85% modulation'],combined:['Combined','210 ms · 32% · 18%']};
+%MODES%
 let test=0,clip=0,selected=0,order=[],hidden=false,repeat=false,pos=0,origin=0,running=false,nodes=[],banks=[],serial=0;
 const lengthOf=()=>clips[clip][1],at=()=>running?Math.max(0,ctx.currentTime-origin)%lengthOf():pos;
 function gain(k){return +(k==='dry'?$('mix').checked:k===order[selected])}
@@ -127,6 +122,7 @@ function frame(){
  if(running&&ctx.currentTime-origin>=lengthOf()){
  if($('loop').checked)origin+=lengthOf();else{stop();pos=0}}
  const v=at();$('seek').value=v;$('clock').textContent=v.toFixed(2)+' / '+lengthOf()+'.00 s';
+ if(typeof showField==='function')showField(v);
  requestAnimationFrame(frame)
 }
 mode(0);source(0);frame()
