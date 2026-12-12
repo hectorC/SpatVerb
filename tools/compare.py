@@ -1,0 +1,66 @@
+import json, subprocess, sys
+from pathlib import Path
+import numpy as np
+from scipy.io import wavfile
+lab=Path(sys.argv[1])
+out=Path("results/v3")
+out.mkdir(exist_ok=True,parents=True)
+log=(lab/"fixture.log").read_text()
+assert "width 16 16" in log and "EAR failed" not in log
+for i in range(16):
+    assert any(f"{i} {pin} {1<<i}" in log.splitlines() for pin in ([1] if i==0 else [0,1<<i]))
+def read(name):
+    rate,y=wavfile.read(lab/(name+".wav"))
+    assert rate==48000
+    return y/2**31 if y.dtype==np.int32 else y
+result={}
+for name,k,pre in [("third",16,0),("first",4,60),("hoa4",4,0),("hoa16",16,0),("legacy",4,60),("legacy2",16,0),("spatial",16,0)]:
+    y=read(name)
+    hoa=name.startswith("hoa")
+    (read("ids"+str(k)) if hoa else read("pulse")).astype("f").tofile(lab/"ref.in")
+    args=[] if name=="legacy" else ["32",".85","1.1",".65",".15",".15",str(int(hoa)),".35"]
+    if name=="spatial": args+="80 80 90 30 25 -20 1 3 -9 45 30 -60".split()
+    subprocess.run(["build/win/Release/probe.exe",lab/"ref.in",lab/"ref.out","48000","1.8",str(pre),"-12",str(k),"127",*args],check=True)
+    ref=np.fromfile(lab/"ref.out","f").reshape(-1,k)[:len(y)]
+    diff=np.max(abs(ref-y[:,:k]))
+    print(name,"error",diff,"peak",np.max(abs(y)))
+    assert diff<1e-6 and not np.any(y[:,k:]) and np.any(y)
+    result[name]={"peak_error":float(diff),"first_sample":int(np.nonzero(y)[0][0])}
+    if (lab/("ear"+name+".wav")).exists():
+        assert np.array_equal(read("ear"+name),y)
+        ids=read("ids"+str(k))
+        test=read("sweep"+str(k))
+        err=np.max(abs(test[:,:k]-ids))
+        result[name]["ear_sweep_error"]=float(err)
+        assert err<1e-6 and not np.any(test[:,k:])
+for name,skip in [("BinauralDecoder",0),("iem16",0),("iem64",0),("iemOrbit",0),("iemDiffuse",0),("sparta_ambiBIN",96000)]:
+    if not (lab/(name+".wav")).exists(): continue
+    assert "decoder order "+("BinauralDecoder" if name.startswith("iem") else name)+" 3rd" in log
+    y=read(name)[skip:]
+    assert y.shape==(432000,2) and np.isfinite(y).all() and np.any(y[9600:14400]) and np.any(y[:,0]!=y[:,1])
+    result[name]={"peak":float(np.max(abs(y))),"correlation":float(np.corrcoef(y.T)[0,1])}
+    wet=y*.006/np.sqrt(np.mean(y*y))
+    if name.startswith("iem"):
+        assert np.max(abs(wet))<.9
+        wavfile.write(out/(name+"-wet.wav"),48000,wet.astype("f"))
+        continue
+    mix=wet+read("dry")[:,None]
+    assert np.max(abs(mix))<.9
+    for label,data in [("wet",wet),("mix",mix)]:
+        wavfile.write(out/(name+"-"+label+".wav"),48000,data.astype("f"))
+assert np.array_equal(read("legacy2"),read("third"))
+if "BinauralDecoder" in result:
+    for name in "frontal left right upper lower horizon poles brightTop brightBase rotate orbitYaw".split():
+        y=read(name)
+        assert y.shape==(432000,2) and np.isfinite(y).all() and np.any(y)
+        rms=np.sqrt(np.mean(y*y,axis=0))
+        result[name]={"L_minus_R_dB":float(20*np.log10(rms[0]/rms[1]))}
+        wet=y*.006/np.sqrt(np.mean(y*y))
+        assert np.max(abs(wet))<.9
+        wavfile.write(out/(name+"-wet.wav"),48000,wet.astype("f"))
+    assert result["left"]["L_minus_R_dB"]>0 and result["right"]["L_minus_R_dB"]<0
+    assert result["rotate"]["L_minus_R_dB"]<0
+print(result)
+(out/"host.json").write_text(json.dumps(result,indent=2))
+(out/"fixture.log").write_text(log)
+

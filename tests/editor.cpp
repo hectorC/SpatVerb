@@ -1,0 +1,62 @@
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <iostream>
+using namespace juce;
+#define CHECK(test) do { if (!(test)) { std::cerr<<"Failed: "<<#test<<std::endl;return 1; } } while(false)
+template<typename T> T* findControl(Component& parent,const String& name) {
+    for(auto* item:parent.getChildren()) {
+        if(auto* hit=dynamic_cast<T*>(item);hit && hit->getName()==name) return hit;
+        if(auto* child=findControl<T>(*item,name)) return child;
+    }
+    return nullptr;
+}
+int main(int argc,char** argv) {
+    ScopedJuceInitialiser_GUI init;
+    std::unique_ptr<AudioProcessor> processor(createPluginFilter());
+    std::unique_ptr<AudioProcessorEditor> panel(processor->createEditor());
+    ComboBox* network=nullptr;
+    for(auto* child:panel->getChildren())
+        if(child->getName()=="Network") network=dynamic_cast<ComboBox*>(child);
+    CHECK(network && network->isVisible() && network->getNumItems()==3);
+    CHECK(network->getText()=="32 lines");
+    auto* param=processor->getParameters()[16];
+    CHECK(param->getName(64)=="Network" && !param->isAutomatable());
+    for(int i=0;i<3;++i) {
+        panel->setSize(460+i*150,380+i*200);
+        CHECK(panel->getLocalBounds().contains(network->getBounds()) && network->getWidth()>100);
+        for(auto* child:panel->getChildren())
+            CHECK(child==network || !child->getBounds().intersects(network->getBounds()));
+        network->setSelectedItemIndex(i,sendNotificationSync);
+        CHECK(param->getValue()==i*.5f);
+        CHECK(network->getText()==String(16<<i)+" lines");
+        std::cout<<network->getText()<<std::endl;
+    }
+    param->setValueNotifyingHost(0.5f);
+    CHECK(network->getText()=="32 lines");
+    panel->setSize(560,694);
+    auto* space=findControl<TextButton>(*panel,"Space");
+    auto* reset=findControl<TextButton>(*panel,"Reset space");
+    CHECK(space && reset);
+    space->onClick();
+    auto* yaw=findControl<Slider>(*panel,"yaw");
+    CHECK(yaw && yaw->isVisible() && yaw->getWidth()>0);
+    yaw->setValue(90,sendNotificationSync);
+    MemoryBlock saved;
+    processor->getStateInformation(saved);
+    CHECK(processor->getParameters()[28]->getValue()==.75f);
+    reset->onClick();
+    CHECK(yaw->getValue()==0);
+    processor->setStateInformation(saved.getData(),int(saved.getSize()));
+    CHECK(yaw->getValue()==90);
+    reset->onClick();
+    for(auto* param:processor->getParameters()) {
+        auto id=dynamic_cast<RangedAudioParameter*>(param)->paramID;
+        if(id!="size") CHECK(findControl<Component>(*panel,id));
+    }
+    if(argc==2) {
+        auto image=panel->createComponentSnapshot(panel->getLocalBounds());
+        auto file=File::getCurrentWorkingDirectory().getChildFile(argv[1]);
+        FileOutputStream stream(file);
+        CHECK(stream.openedOk() && stream.setPosition(0) && stream.truncate().wasOk());
+        CHECK(PNGImageFormat().writeImageToStream(image,stream));
+    }
+}

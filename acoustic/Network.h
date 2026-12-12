@@ -1,0 +1,178 @@
+#pragma once
+#include "spatial/Field.h"
+#include "spatial/Shape.h"
+#include <numeric>
+#include <vector>
+
+namespace sv {
+struct Settings {
+    float rt=1.8f, preMs=0, inputDb=0, wetDb=-12;
+    bool mute=false, n3d=false;
+    int width=16;
+    float diffusion=0, low=1, high=1, movement=0, rate=.15f;
+    bool freeze=false, spatial=false;
+    float memory=.35f;
+    int lines=16;
+    Space space{};
+};
+
+struct Delay {
+    std::vector<float> data;
+    int pos=0;
+    void init(int n) { data.assign(n,0); pos=0; }
+    void push(float v) {data[pos]=v; if(++pos==int(data.size())) pos=0;}
+};
+struct Absorption {
+    Ramp low,mid,high;
+    float l=0,h=0;
+    void set(double seconds,Settings p,int ramp) {
+        auto g=[&](float t){
+            return p.freeze?1.f:float(std::pow(10.,-3.*seconds/std::clamp(t,.15f,80.f)));
+        };
+        low.set(g(p.rt*p.low),ramp);
+        mid.set(g(p.rt),ramp);
+        high.set(g(p.rt*p.high),ramp);
+    }
+    // Parallel bilinear one-poles. Absolute band gains avoid division by tiny loop gains.
+    float process(float x,float a,float b) {
+        float dl=a*(x-l), dh=b*(x-h);
+        float bass=l+dl, treble=h+dh;
+        l=bass+dl; h=treble+dh;
+        float gl=low.next(), gm=mid.next(), gh=high.next();
+        return gh*x+(gm-gh)*treble+(gl-gm)*bass;
+    }
+};
+struct Rotation {
+    double x=1,y=0,c=1,s=0;
+    void advance(float& a,float& b,float depth) {
+        double next=c*x-s*y;
+        y=s*x+c*y; x=next;
+        float sinAngle=float(y)*depth;
+        float cosAngle=std::sqrt(1.f-sinAngle*sinAngle);
+        float old=a;
+        a=cosAngle*a-sinAngle*b;
+        b=sinAngle*old+cosAngle*b;
+    }
+};
+
+class Network {
+    using Vector=std::array<float,64>;
+    std::array<Delay,64> line;
+    std::array<Absorption,64> loss;
+    std::array<Rotation,8> rotations;
+    Vector inject{},sign{},observe{};
+    std::array<int,64> perm{};
+    int count=16,age=0,longest=0;
+    double fs=48000;
+    float a{},b{},norm{};
+    Settings previous;
+    bool fresh=true;
+    Ramp depth;
+    void mix(Vector& v) const {
+        for(int step=1;step<count;step*=2)
+            for(int start=0;start<count;start+=2*step)
+                for(int j=start;j<start+step;j++) {
+                    float x=v[j],y=v[j+step];
+                    v[j]=x+y; v[j+step]=x-y;
+                }
+        for(int i=0;i<count;i++) v[i]*=norm;
+    }
+public:
+    static constexpr unsigned seed=0x5A17B001u;
+    std::array<int,64> lengths{};
+    void prepare(double rate,int size) {
+        fs=rate;count=size;norm=1.f/std::sqrt(float(count));
+        auto pole=[&](double hz) {
+            double t=std::tan(3.141592653589793*std::min(hz,fs*.42)/fs);
+            return float(t/(1+t));
+        };
+        a=pole(250); b=pole(4000);
+        unsigned state=seed;
+        auto random=[&](){state^=state<<13;state^=state>>17;state^=state<<5;return state;};
+        constexpr int ms[]={19,23,26,29,31,34,37,41,44,47,51,54,58,63,68,73};
+        // Fixed 48 kHz grids selected by tools/banks.py. Keep the legacy grid exact.
+        constexpr int grid32[]={
+            912,985,1093,1193,1261,1307,1423,1471,1559,1693,1717,1823,1913,2017,2051,2161,
+            2221,2333,2419,2477,2573,2693,2729,2809,2917,3001,3103,3181,3259,3307,3407,3527};
+        constexpr int grid64[]={
+            912,947,989,1021,1061,1117,1147,1207,1229,1277,1331,1381,1409,1453,1475,1543,
+            1553,1607,1663,1681,1747,1781,1831,1847,1883,1933,1997,2039,2053,2089,2137,2179,
+            2243,2287,2297,2357,2381,2423,2491,2531,2549,2609,2647,2671,2707,2767,2791,2843,
+            2879,2929,2971,3019,3049,3089,3119,3163,3221,3251,3299,3331,3373,3413,3463,3517};
+        for(int i=0;i<count;++i) {
+            int target=count==16?48*ms[i]:count==32?grid32[i]:grid64[i];
+            int n=int(std::round(target*fs/48000));
+            if(i) n=std::max(n,lengths[i-1]+1);
+            for(;;++n) {
+                bool ok=true;
+                for(int j=0;j<i && ok;++j) {
+                    if(std::gcd(n,lengths[j])!=1) ok=false;
+                    if(count==16) for(int k=0;k<i;++k) for(int l=0;l<=k;++l)
+                        if(n+lengths[j]==lengths[k]+lengths[l]) ok=false;
+                }
+                if(ok) break;
+            }
+            line[i].init(lengths[i]=n);
+            perm[i]=i;
+            std::swap(perm[i],perm[random()%(i+1)]);
+            inject[i]=(random()&1)?norm:-norm;
+            sign[i]=(random()&1)?1.f:-1.f;
+            observe[i]=(random()&1)?1.f:-1.f;
+        }
+        longest=lengths[count-1];
+        clear();
+    }
+    void clear() {
+        // Age masks old slots until overwritten, including during rapid topology changes.
+        age=0;fresh=true;
+        for(int i=0;i<count;i++) {
+            line[i].pos=0;
+            loss[i].l=loss[i].h=0;
+        }
+        for(auto& r:rotations) r={};
+    }
+    void configure(Settings p) {
+        int ramp=fresh?0:int(fs*.08);
+        if(fresh || previous.rt!=p.rt || previous.low!=p.low || previous.high!=p.high || previous.freeze!=p.freeze)
+            for(int i=0;i<count;++i) loss[i].set(lengths[i]/fs,p,ramp);
+        depth.set(p.freeze?0.f:.35f*p.movement,ramp);
+        if(fresh || p.rate!=previous.rate)
+            for(int i=0;i<8;i++) {
+                double angle=6.283185307179586*p.rate*(.67+.093*i)/fs;
+                rotations[i].c=std::cos(angle);
+                rotations[i].s=std::sin(angle);
+            }
+        previous=p;fresh=false;
+    }
+    double energy() const {
+        double total=0;
+        for(int i=0;i<count;i++) {
+            auto& d=line[i];
+            for(int j=0;j<std::min(age,lengths[i]);j++) total+=double(d.data[j])*d.data[j];
+        }
+        return total;
+    }
+    Frame tick(float mono,const Frame& hoa) {
+        Vector f{},y{};
+        for(int i=0;i<count;i++) {
+            auto& d=line[i];
+            float r=age<lengths[i]?0.f:d.data[d.pos];
+            y[i]=observe[i]*r;
+            f[i]=loss[i].process(r,a,b);
+        }
+        mix(f);
+        float mod=depth.next();
+        if(mod!=0) for(int i=0;i<8;i++) rotations[i].advance(f[i],f[count-1-i],mod);
+        // First 16 Hadamard rows are the observation basis. Its transpose injects HOA.
+        for(int i=0;i<count;i++) {
+            float u=inject[i]*mono+observe[i]*hoa[i%16]*(4*norm);
+            line[i].push(u+sign[i]*f[perm[i]]);
+        }
+        if(age<longest) ++age;
+        mix(y);
+        Frame out{};
+        for(int i=0;i<16;i++) out[i]=y[i]*(.25f/norm);
+        return out;
+    }
+};
+}

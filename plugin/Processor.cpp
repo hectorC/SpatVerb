@@ -1,0 +1,268 @@
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "acoustic/Return.h"
+#include "Controls.h"
+using namespace juce;
+class Processor final : public AudioProcessor {
+    using State=AudioProcessorValueTreeState;
+    static State::ParameterLayout layout() {
+        State::ParameterLayout list;
+        auto number=[&](String id,String name,float min,float max,float initial,float centre){
+            NormalisableRange<float> range(min,max,0.01f);
+            range.setSkewForCentre(centre);
+            list.add(std::make_unique<AudioParameterFloat>(ParameterID{id,1},name,range,initial));
+        };
+        number("rt","Decay RT60 (s)",0.15f,20,1.8f,2);
+        number("pre","Pre-delay (ms)",0,250,0,60);
+        number("trim","Input (dB)",-60,12,0,-12);
+        number("wet","Wet (dB)",-60,12,-12,-12);
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"mute",1},"Mute input / keep tail",false));
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"order",1},"Output order",StringArray{"1  /  4 ch","3  /  16 ch"},1));
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"norm",1},"ACN",StringArray{"SN3D","N3D"},0));
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"source",1},"Input",StringArray{"Channel 1","(L + R) / 2"},0));
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"silence",1},"Mute wet",false));
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"hoa",2},"Ambisonic input (ignore mono)",false));
+        number("memory","HOA directional onset (%)",0,100,35,50);
+        number("diffuse","Diffusion (%)",0,100,85,50);
+        number("low","Low decay ratio",.25f,2,1.1f,1);
+        number("high","High decay ratio",.1f,1.5f,.65f,1);
+        number("motion","Movement (%)",0,100,15,50);
+        number("speed","Movement rate (Hz)",.02f,1,.15f,.2f);
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"size",2},"Network",StringArray{"16 lines","32 lines","64 lines"},1,
+            AudioParameterChoiceAttributes{}.withAutomatable(false)));
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"long",2},"Extended decay (x4)",false));
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"freeze",2},"Freeze",false));
+        number("envelopment","Envelopment (%)",0,100,100,50);
+        number("bias","Directional bias (%)",0,100,0,50);
+        number("azimuth","Azimuth (deg)",-180,180,0,0);
+        number("elevation","Elevation (deg)",-90,90,0,0);
+        number("height","Lower / upper (%)",-100,100,0,0);
+        number("spread","Horizon / poles (%)",-100,100,0,0);
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"colour",3},"Vertical colour",false));
+        number("upper","Upper highs (dB)",-12,6,0,-3);
+        number("lower","Lower highs (dB)",-12,6,0,-3);
+        number("yaw","Wet yaw (deg)",-180,180,0,0);
+        number("pitch","Wet pitch (deg)",-180,180,0,0);
+        number("roll","Wet roll (deg)",-180,180,0,0);
+        return list;
+    }
+    State state{*this,nullptr,"SpatVerb",layout()};
+    std::atomic<float>* raw(const char* id) {return state.getRawParameterValue(id);}
+    std::atomic<float> *rt=raw("rt"), *pre=raw("pre"), *trim=raw("trim"), *wet=raw("wet"),
+      *mute=raw("mute"), *order=raw("order"), *norm=raw("norm"), *source=raw("source"), *silence=raw("silence");
+    int pulse=-1;
+    std::atomic<float> *hoa=raw("hoa"), *memory=raw("memory"), *diffuse=raw("diffuse"),
+        *low=raw("low"), *high=raw("high"), *motion=raw("motion"), *speed=raw("speed"),
+        *size=raw("size"), *extended=raw("long"), *freeze=raw("freeze");
+    float decay() const {return rt->load()*(extended->load()>.5f?4.f:1.f);}
+    std::atomic<float> *envelopment=raw("envelopment"),*bias=raw("bias"),
+        *azimuth=raw("azimuth"),*elevation=raw("elevation"),*height=raw("height"),
+        *spread=raw("spread"),*colour=raw("colour"),*upper=raw("upper"),
+        *lower=raw("lower"),*yaw=raw("yaw"),*pitch=raw("pitch"),*roll=raw("roll");
+    sv::Ramp gate, fold;
+    bool start=true;
+public:
+    State& parameters() {return state;}
+    void resetSpace() {
+        for(int i=19;i<31;i++) {
+            auto* p=getParameters()[i];
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(p->getDefaultValue());
+            p->endChangeGesture();
+        }
+    }
+    using NetworkAttachment=AudioProcessorValueTreeState::ComboBoxAttachment;
+    std::unique_ptr<NetworkAttachment> attachNetwork(ComboBox& box) {
+        return std::make_unique<NetworkAttachment>(state,"size",box);
+    }
+    sv::Return engine;
+    std::atomic<int> command{0};
+    std::atomic<float> inPeak{},outPeak{};
+    Processor():AudioProcessor(BusesProperties()
+        .withInput("Send",AudioChannelSet::ambisonic(3),true)
+        .withOutput("Wet ACN",AudioChannelSet::ambisonic(3),true)) {}
+    bool isBusesLayoutSupported(const BusesLayout& b)const override {
+        auto in=b.getMainInputChannelSet(), out=b.getMainOutputChannelSet();
+        return (out==AudioChannelSet::ambisonic(3)||out==AudioChannelSet::ambisonic(1))
+            && (in==out || in==AudioChannelSet::mono());
+    }
+    void prepareToPlay(double rate,int) override {engine.prepare(rate); start=true; pulse=-1;command=0;}
+    void reset() override {engine.clear();pulse=-1;command=0;start=true;}
+    void releaseResources() override {}
+    String status() const {
+        return String("SpatVerb   /   WET ONLY   /   ")+(*hoa>.5f?"HOA":"Mono")
+            +"   /   "+(*freeze>.5f?String("FROZEN"):String(decay(),2)+" s")
+            +(*hoa>.5f && getTotalNumInputChannels()==1?"   INPUT NEEDS HOA BUS":"");
+    }
+    void preset(int choice) {
+        const bool hall=choice==1, field=choice==2;
+        for(auto* param:getParameters()) {
+            auto* r=dynamic_cast<RangedAudioParameter*>(param);
+            if(!r) continue;
+            float v=r->getDefaultValue();
+            auto id=r->paramID;
+            if(id=="rt") v=r->convertTo0to1(field?7.5f:hall?1.9f:2.f);
+            else if(id=="pre") v=r->convertTo0to1(field?45.f:hall?18.f:0.f);
+            else if(id=="low") v=r->convertTo0to1(hall?1.1f:1.f);
+            else if(id=="high") v=r->convertTo0to1(field?.8f:hall?.65f:1.f);
+            else if(id=="diffuse") v=field?1.f:hall?.85f:0.f;
+            else if(id=="motion") v=field?.4f:hall?.15f:0.f;
+            else if(id=="size") v=field?1.f:hall?.5f:0.f;
+            else if(id=="long") v=field?1.f:0.f;
+            else if(id!="speed" && id!="freeze") continue;
+            r->beginChangeGesture();
+            r->setValueNotifyingHost(v);
+            r->endChangeGesture();
+        }
+    }
+    void processBlock(AudioBuffer<float>& buf,MidiBuffer&) override {
+        ScopedNoDenormals guard;
+        int n=getTotalNumOutputChannels(),rate=int(getSampleRate());
+        int active=std::min(n,order->load()>0.5f?16:4);
+        int cmd=command.exchange(0);
+        if(cmd) {engine.clear();pulse=cmd==1?0:-1;}
+        bool spatial=*hoa>.5f;
+        int inputs=getTotalNumInputChannels();
+        engine.configure({decay(),*pre,*trim,*wet,*mute>0.5f,*norm>0.5f,active,
+            *diffuse*.01f,*low,*high,*motion*.01f,*speed,*freeze>.5f,spatial,*memory*.01f,
+            16<<std::clamp(int(size->load()),0,2),
+            {*envelopment,*bias,*azimuth,*elevation,*height,*spread,*colour>.5f,*upper,*lower,*yaw,*pitch,*roll}});
+        int ramp=start?0:rate/50;
+        gate.set(*silence>0.5f?0.f:1.f,ramp);
+        fold.set(*source>0.5f && getTotalNumInputChannels()>1?0.5f:0.f,ramp);
+        start=false;
+        auto p=buf.getArrayOfWritePointers();
+        float a=0,b=0;
+        for(int i=0;i<buf.getNumSamples();++i) {
+            float k=fold.next();
+            float x=k>0?p[0][i]*(1-k)+p[1][i]*k:p[0][i];
+            sv::Frame src{};
+            if(inputs>=active) for(int j=0;j<active;j++) {
+                src[j]=p[j][i];
+                if(spatial) a=std::max(a,std::abs(src[j]));
+            }
+            if(!spatial) a=std::max(a,std::abs(x));
+            auto y=pulse<0?engine.tick(x,src):sv::channelTest(pulse,rate,active);
+            if(pulse>=0 && ++pulse>=active*(rate/4)) pulse=-1;
+            float g=gate.next();
+            for(int c=0;c<n;++c) {
+                p[c][i]=y[c]*g;
+                b=std::max(b,std::abs(p[c][i]));
+            }
+        }
+        if(a>inPeak.load()) inPeak=a;
+        if(b>outPeak.load()) outPeak=b;
+    }
+    void getStateInformation(MemoryBlock& dest) override {
+        auto v=state.copyState();
+        v.setProperty("schema",3,nullptr);
+        v.setProperty("seed",String(sv::Return::seed),nullptr);
+        v.setProperty("network","fdn-v2",nullptr);
+        copyXmlToBinary(*v.createXml(),dest);
+    }
+    void setStateInformation(const void* data,int size) override {
+        auto xml=getXmlFromBinary(data,size);
+        if(!xml || !xml->hasTagName("SpatVerb") || xml->getStringAttribute("seed")!=String(sv::Return::seed)) return;
+        int schema=xml->getIntAttribute("schema");
+        if(schema<1 || schema>3 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
+        auto v=ValueTree::fromXml(*xml);
+        if(schema==1) {
+            if(v.getNumChildren()!=9) return;
+            for(auto id:{"hoa","memory","diffuse","low","high","motion","speed","size","long","freeze"}) {
+                String key(id);
+                float value=key=="memory"?35.f:key=="low"||key=="high"?1.f:key=="speed"?.15f:0.f;
+                v.appendChild(ValueTree("PARAM",{{"id",key},{"value",value}}),nullptr);
+            }
+        }
+        if(schema<3) {
+            if(v.getNumChildren()!=19) return;
+            for(int i=19;i<31;i++) {
+                auto* param=static_cast<RangedAudioParameter*>(getParameters()[i]);
+                v.appendChild(ValueTree("PARAM",{{"id",param->paramID},
+                    {"value",param->convertFrom0to1(param->getDefaultValue())}}),nullptr);
+            }
+        }
+        if(v.getNumChildren()!=getParameters().size()) return;
+        for(auto* param:getParameters()) {
+            auto* r=dynamic_cast<RangedAudioParameter*>(param);
+            if(!r) return;
+            auto entry=v.getChildWithProperty("id",r->paramID);
+            auto value=entry["value"];
+            auto range=r->getNormalisableRange();
+            if(!entry.hasType("PARAM") || !entry.hasProperty("value") || !std::isfinite(float(value))
+               || float(value)<range.start || float(value)>range.end) return;
+        }
+        state.replaceState(v);
+        command=2;
+    }
+    const String getName()const override{return "SpatVerb";}
+    bool acceptsMidi()const override{return false;}
+    bool producesMidi()const override{return false;}
+    double getTailLengthSeconds()const override{
+        if(*freeze>.5f) return std::numeric_limits<double>::infinity();
+        return .5+1.6*std::min(80.f,decay()*std::max({1.f,low->load(),high->load()}));
+    }
+    int getNumPrograms()override{return 1;}
+    int getCurrentProgram()override{return 0;}
+    void setCurrentProgram(int)override{}
+    const String getProgramName(int)override{return "Shared return";}
+    void changeProgramName(int,const String&)override{}
+    bool hasEditor()const override{return true;}
+    AudioProcessorEditor* createEditor()override;
+};
+class Panel final:public AudioProcessorEditor,private Timer {
+    Processor& proc;
+    Controls controls;
+    Label title,meters;
+    Label networkLabel{"networkLabel","Network"};
+    ComboBox network{"Network"};
+    std::unique_ptr<Processor::NetworkAttachment> networkAttachment;
+    TextButton clear{"Clear tail / stop test"},test{"Run ACN test (-40 dBFS)"};
+    TextButton neutral{"Neutral Test"},hall{"Surround Hall"},field{"Suspended Field"};
+    void timerCallback()override{
+        title.setText(proc.status(),dontSendNotification);
+        auto db=[](float v){return Decibels::toString(Decibels::gainToDecibels(v),1);};
+        meters.setText("In "+db(proc.inPeak.exchange(0))+"    Wet "+db(proc.outPeak.exchange(0))
+            +"    Faults "+String(proc.engine.faults.load()),dontSendNotification);
+    }
+public:
+    Panel(Processor& p):AudioProcessorEditor(p),proc(p),controls(p.parameters(),[this]{proc.resetSpace();}){
+        title.setText(proc.status(),dontSendNotification);
+        title.setColour(Label::textColourId,Colours::aquamarine);
+        addAndMakeVisible(title);addAndMakeVisible(controls);addAndMakeVisible(meters);
+        network.addItemList({"16 lines","32 lines","64 lines"},1);
+        network.setTitle("Network");
+        network.setTooltip("Changing network size crossfades to a new room. Release Freeze to apply.");
+        addAndMakeVisible(networkLabel);
+        addAndMakeVisible(network);
+        networkAttachment=proc.attachNetwork(network);
+        addAndMakeVisible(clear);addAndMakeVisible(test);
+        addAndMakeVisible(neutral);addAndMakeVisible(hall);addAndMakeVisible(field);
+        neutral.onClick=[this]{proc.preset(0);};
+        hall.onClick=[this]{proc.preset(1);};
+        field.onClick=[this]{proc.preset(2);};
+        clear.onClick=[this]{proc.command=2;};
+        test.onClick=[this]{proc.command=1;};
+        setResizable(true,false);setResizeLimits(460,380,950,900);
+        setSize(560,694);startTimerHz(12);
+    }
+    void paint(Graphics& g)override{g.fillAll(Colour(0xff18232a));}
+    void resized()override{
+        auto r=getLocalBounds().reduced(12);
+        title.setBounds(r.removeFromTop(30));
+        auto presets=r.removeFromTop(32);
+        neutral.setBounds(presets.removeFromLeft(presets.getWidth()/3).reduced(2));
+        hall.setBounds(presets.removeFromLeft(presets.getWidth()/2).reduced(2));
+        field.setBounds(presets.reduced(2));
+        auto row=r.removeFromTop(36).reduced(2,4);
+        networkLabel.setBounds(row.removeFromLeft(110));
+        network.setBounds(row);
+        auto buttons=r.removeFromBottom(32);
+        clear.setBounds(buttons.removeFromLeft(buttons.getWidth()/2).reduced(2));
+        test.setBounds(buttons.reduced(2));
+        meters.setBounds(r.removeFromBottom(32));controls.setBounds(r);
+    }
+};
+AudioProcessorEditor* Processor::createEditor(){return new Panel(*this);}
+AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new Processor;}
+
+

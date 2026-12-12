@@ -1,0 +1,83 @@
+# SpatVerb 0.3.0 · Windows development build
+
+Open **Space** for envelopment, directional bias, vertical distribution, upper and lower high-frequency colour and wet rotation. **Reset space** restores the original field without clearing the reverb. Existing diffusion, decay and network settings are preserved.
+
+- [0.3 listening room](results/v3/listen.html) and [spatial controls and tests](docs/space.md)
+- [Windows VST3 bundle](results/SpatVerb-0.3.0-win64.zip) and [single-file VST3](results/0.3.0/SpatVerb.vst3)
+
+A wet-only first- or third-order Ambisonic return. The default is a mono send on channel 1, a 32-line feedback network and ACN/SN3D output. Select a stereo average explicitly or enable Ambisonic input for a matching 4- or 16-channel field. Check the input pins first. The new controls include onset diffusion, low and high decay ratios, movement, 16/32/64 lines, extended decay and freeze.
+
+- [Routing and first audition](docs/routing.md)
+- [0.2 measurements and limitations](docs/v2.md) and [0.1 baseline](docs/validation.md)
+- [Project direction](docs/project-direction.md)
+- [0.2 listening room and measurements](results/v2/listen.html) and [baseline validation](results/report.html) after generation
+
+## Build with PowerShell 7
+
+Run from the project root. Use CMake 4.3 and Visual Studio 2026 with Desktop C++ and Windows SDK. No plugin installation or DAW is required for headless use.
+
+~~~powershell
+cmake --preset headless
+cmake --build build/headless --config Release
+ctest --test-dir build/headless -C Release --output-on-failure
+python -m pip install numpy==2.5.2 scipy==1.18.1
+python tools/report.py
+python tools/spatial_experiment.py
+~~~
+
+The report script runs the offline probe at 48 kHz, creates an original synthetic plucked/percussive phrase, pulses, noise, channel tests, impulse responses and plots, then benchmarks the core. For your own files use mono little-endian float32 samples, including tail silence. Output is interleaved ACN/SN3D float32. Arguments after filenames are rate, RT60, added pre-delay in ms, wet dB, width and block size.
+
+~~~powershell
+build/headless/Release/probe.exe input.raw output.raw 48000 1.8 0 -12 16 127
+~~~
+
+Build the VST3 and the same headless programs together with these commands.
+
+~~~powershell
+cmake --preset win
+cmake --build build/win --config Release
+ctest --test-dir build/win -C Release --output-on-failure
+python tools/report.py build/win/Release/probe.exe
+python tools/spatial_experiment.py
+~~~
+
+First configure fetches the checksum-pinned JUCE archive. For an offline lab, copy the verified archive to build/JUCE.zip first. The current machine already has it. Use forward slashes in the CMake override.
+
+~~~powershell
+$archive=(Resolve-Path build/JUCE.zip).Path.Replace('\','/')
+cmake --preset win "-DJUCE_URL=$archive"
+~~~
+
+For host validation install REAPER, EAR HOA, IEM BinauralDecoder and SPARTA ambiBIN. The script creates an isolated REAPER configuration in build, copies the local plugin scan cache and SPARTA decoder there if available, and generates and renders fresh projects. Allow time for a first scan. An absent suite skips its test. The 0.3 listening page requires IEM. See results/v3/host.json for actual coverage. Supply your own pluginval executable on PATH. Run both builds and the original report and orbit generators first.
+
+~~~powershell
+$vst=(Resolve-Path build/win/SpatVerb_artefacts/Release/VST3/SpatVerb.vst3).Path
+pluginval.exe --strictness-level 10 --validate $vst
+python tools/quality.py
+build/headless/Release/checks.exe freeze
+build/headless/Release/checks.exe extended
+python tools/space.py
+build/headless/Release/probe.exe space-profile | Set-Content results/v3/profile.csv -Encoding utf8NoBOM
+pwsh -File tools/host.ps1
+python tools/space_listen.py
+~~~
+
+## Install locally
+
+Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for the Space tab. The following commands are for a fresh per-user install.
+
+~~~powershell
+$dir=Join-Path $env:LOCALAPPDATA 'Programs/Common/VST3'
+$dest=Join-Path $dir 'SpatVerb.vst3'
+if(Test-Path -LiteralPath $dest){throw "Already installed at $dest"}
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+Copy-Item -Recurse -LiteralPath build/win/SpatVerb_artefacts/Release/VST3/SpatVerb.vst3 -Destination $dest
+~~~
+
+To uninstall only this local copy, close the host and run the following command, then rescan. If using the development path instead, remove it from REAPER's search paths.
+
+~~~powershell
+Remove-Item -LiteralPath "$env:LOCALAPPDATA/Programs/Common/VST3/SpatVerb.vst3" -Recurse
+~~~
+
+No permanent project licence has been selected. No third-party recordings are included. Review JUCE, the included SDK and all distribution terms before releasing anything.

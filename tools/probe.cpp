@@ -1,0 +1,95 @@
+#include "acoustic/Return.h"
+#include <fstream>
+#include <iostream>
+#include <chrono>
+#include <memory>
+#include <string>
+#include <stdexcept>
+using namespace sv;
+using Clock=std::chrono::steady_clock;
+void bench(bool quality=false,bool spatial=false) {
+    Settings settings;
+    if(quality) std::cout<<"lines,input,";
+    std::cout<<"rate,block,instances,p99_ms,worst_ms,checksum\n";
+    for(int mode=0;mode<(quality?6:1);mode++){
+    if(quality) {
+        settings.lines=16<<(mode/2);
+        settings.spatial=mode%2; settings.diffusion=.85f; settings.low=1.1f;
+        settings.high=.65f; settings.movement=.15f;
+        if(spatial) settings.space={80,80,90,30,25,-20,true,3,-9,45,30,-60};
+    }
+    for(int rate:{44100,48000,96000}) for(int block:{0,32,64,127,128,257,512,1024,2048})
+    for(int instances:{1,4,8}) {
+        if(quality && (rate!=48000 || block!=128)) continue;
+        std::vector<Return> rooms(instances);
+        for(auto& room:rooms) room.prepare(rate);
+        std::vector<double> times;
+        double checksum=0;
+        int runs=block<=128?1000:200;
+        for(int n=-100;n<runs;++n) {
+            auto start=Clock::now();
+            for(auto& room:rooms) {
+                room.configure(settings);
+                for(int j=0;j<block;++j) checksum+=room.tick(j==0?0.01f:0.f,j==0?plane(1,0,0):Frame{})[j%16];
+            }
+            auto ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+            if(n>=0) times.push_back(ms);
+        }
+        std::sort(times.begin(),times.end());
+        if(quality) std::cout<<settings.lines<<','<<(settings.spatial?"HOA":"mono")<<',';
+        std::cout<<rate<<','<<block<<','<<instances<<','<<times[runs*99/100-1]<<','<<times.back()<<','<<checksum<<'\n';
+    }
+    }
+}
+int main(int argc,char** argv) try {
+    if(argc==2 && std::string(argv[1])=="space-profile") {bench(true,true);return 0;}
+    if(argc==2 && std::string(argv[1])=="profile") {bench(true);return 0;}
+    if(argc==2 && std::string(argv[1])=="bench") {bench();return 0;}
+    if(argc!=9 && argc!=17 && argc!=29) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll]] | bench");
+    std::ifstream in(argv[1],std::ios::binary);
+    int rate=std::stoi(argv[3]),block=std::stoi(argv[8]);
+    Settings s;
+    s.rt=std::stof(argv[4]);s.preMs=std::stof(argv[5]);s.wetDb=std::stof(argv[6]);s.width=std::stoi(argv[7]);
+    if(argc>=17) {
+        s.lines=std::stoi(argv[9]);s.diffusion=std::stof(argv[10]);
+        s.low=std::stof(argv[11]);s.high=std::stof(argv[12]);s.movement=std::stof(argv[13]);
+        s.rate=std::stof(argv[14]);s.spatial=std::stoi(argv[15])!=0;s.memory=std::stof(argv[16]);
+    }
+    if(argc==29) {
+        auto arg=[&](int i,float lo,float hi) {
+            float v=std::stof(argv[i]);
+            if(!(v>=lo && v<=hi)) throw std::runtime_error("Invalid spatial setting");
+            return v;
+        };
+        s.space={arg(17,0,100),arg(18,0,100),arg(19,-180,180),arg(20,-90,90),arg(21,-100,100),arg(22,-100,100),
+            arg(23,0,1)>.5f,arg(24,-12,6),arg(25,-12,6),arg(26,-180,180),arg(27,-180,180),arg(28,-180,180)};
+    }
+    if(!in || rate<8000 || rate>384000 || block<1 || block>65536 ||
+       !(s.rt>=.15f && s.rt<=80 && s.preMs>=0 && s.preMs<=250 && s.wetDb>=-60 && s.wetDb<=12)
+       || !(s.diffusion>=0 && s.diffusion<=1 && s.low>=.25 && s.low<=2 && s.high>=.1f && s.high<=1.5f &&
+         s.movement>=0 && s.movement<=1 && s.rate>=.02f && s.rate<=1 && s.memory>=0 && s.memory<=1)
+       || (s.lines!=16 && s.lines!=32 && s.lines!=64)
+       || (s.width!=4 && s.width!=16)) throw std::runtime_error("Invalid input or settings");
+    std::ofstream out(argv[2],std::ios::binary);
+    Return reverb;
+    reverb.prepare(rate);
+    reverb.configure(s);
+    std::cout<<"{\"seed\":"<<Return::seed<<",\"samples\":[";
+    for(int i=0;i<s.lines;++i) std::cout<<(i?",":"")<<reverb.delays()[i];
+    std::cout<<"]}\n";
+    int channels=s.spatial?s.width:1;
+    std::vector<float> data(block*channels);
+    while(in.read(reinterpret_cast<char*>(data.data()),data.size()*sizeof(float)) || in.gcount()) {
+        if(in.gcount()%(channels*sizeof(float))) throw std::runtime_error("Incomplete frame");
+        reverb.configure(s);
+        for(int i=0;i<int(in.gcount()/sizeof(float));i+=channels){
+            Frame src{};
+            if(s.spatial) std::copy_n(&data[i],channels,src.begin());
+            Frame y=reverb.tick(data[i],src);
+            out.write(reinterpret_cast<const char*>(y.data()),s.width*sizeof(float));
+        }
+    }
+    out.flush();
+    return !out || in.bad() || reverb.faults.load()!=0;
+} catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
+

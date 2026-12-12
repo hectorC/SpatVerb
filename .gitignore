@@ -1,0 +1,5 @@
+/build/
+/results/
+__pycache__/
+.vs/
+/Spatial_Reverb_Codex_Handoff.md

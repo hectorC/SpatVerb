@@ -1,0 +1,4 @@
+{"version":5,"configurePresets":[
+  {"name":"win","generator":"Visual Studio 18 2026","architecture":"x64","binaryDir":"${sourceDir}/build/win"},
+  {"name":"headless","inherits":"win","binaryDir":"${sourceDir}/build/headless","cacheVariables":{"SPAT_PLUGIN":"OFF"}}
+]}
