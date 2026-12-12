@@ -18,8 +18,8 @@ class Diffuser {
         993,-1008,-1010,-1021,1032,1033,1047,1053,1059,1068,1074,-1086,1095,-1097,
         -1105,-1118,-1124,-1136,-1141,-1146,1160,-1168,-1173,1181,1190,1199};
 public:
-    // Slot zero carries the shared return, slots 1..16 carry ACN during mode crossfades.
-    using Send=std::array<float,17>;
+    // Slot zero carries the shared return, slots 1..36 carry ACN during mode crossfades.
+    using Send=std::array<float,1+maxChannels>;
 private:
     std::vector<Send> buffer;
     Balanced balanced;
@@ -70,7 +70,7 @@ class Return {
     Room room;
     Ramp dryInput,wetGate;
     std::vector<Frame> reflections;
-    std::array<Ramp,16> level,encode;
+    std::array<Ramp,maxChannels> level,encode;
     Ramp input,wet,density,spatial,memory,injection;
     int lag=0,pending=0,desired=0,fade=0,duration=1;
     int active=0,other=0,cross=0,crossLength=1,index=0,filled=0,hoaHistory=0;
@@ -123,6 +123,7 @@ public:
         dryInput.set(p.mute?0.f:gain(p.inputDb),fresh?0:int(fs*.015));
         wetGate.set(p.muteWet?0.f:1.f,fresh?0:int(fs*.02));
         int slow=fresh?0:int(fs*.08),fast=fresh?0:int(fs*.015);
+        p.lines=linesFor(p.width,p.lines);
         int target=p.lines==64?2:p.lines==32?1:0;
         if(fresh) active=target;
         else if(target!=active && !cross && !p.freeze) {
@@ -138,10 +139,10 @@ public:
         spatial.set(p.spatial?1.f:0.f,fast);
         density.set(p.diffusion,slow);
         memory.set(p.memory,slow);
-        for(int i=0;i<16;++i) {
+        for(int i=0;i<maxChannels;++i) {
             level[i].set(i<p.width?scale(i,p.n3d):0.f,fast);
             // A unit plane wave has N3D norm sqrt(K).
-            encode[i].set(i<p.width?(p.width==4?.5f:.25f)/scale(i,p.n3d):0.f,fast);
+            encode[i].set(i<p.width?(1.f/std::sqrt(float(p.width)))/scale(i,p.n3d):0.f,fast);
         }
         desired=std::clamp(int(std::round(fs*p.preMs/1000)),0,int(fs*(linked?.7:.25)+.5));
         if(fresh) {lag=pending=desired; fade=0;}
@@ -152,42 +153,43 @@ public:
         Diffuser::Send src{};
         x=safe(x);
         src[0]=x*in*(1-blend);
-        for(int j=0;j<16;j++) src[1+j]=safe(channels[j])*in*blend*encode[j].next();
+        for(int j=0;j<maxChannels;j++) src[1+j]=safe(channels[j])*in*blend*encode[j].next();
         auto late=src;
         late[0]=room.lateInput(src[0]);
         diffuser.put(late);
         if(!fade && lag!=desired) {pending=desired; fade=duration;}
         float amount=density.next();
         if(blend>0) hoaHistory=int(fs*.28)+256;
-        int n=hoaHistory>0?17:1;
+        int n=hoaHistory>0?1+maxChannels:1;
         if(hoaHistory>0) --hoaHistory;
         auto u=diffuser.get(lag,pending,fade?1.f-float(fade)/duration:0.f,amount,n);
         if(fade && !--fade) lag=pending;
-        Frame excitation{},early{};
+        Drive excitation{};
+        Frame early{};
         if(filled==int(reflections.size())) early=reflections[index];
         else ++filled;
         float mem=memory.next();
-        for(int i=0;i<16;i++) {
+        for(int i=0;i<maxChannels;i++) {
             float v=n>1?u[1+i]*gate:0;
             reflections[index][i]=v;
             excitation[i]=v;
         }
         if(++index==int(reflections.size())) index=0;
-        transform(excitation);
+        if(n>1) transform(excitation);
         send.put(u[0],excitation);
         auto y=rooms[active].tick(send,gate,shape);
         if(cross) {
             auto next=rooms[other].tick(send,gate,shape);
             float k=1-float(cross)/crossLength;
-            for(int i=0;i<16;i++) y[i]+=(next[i]-y[i])*k;
+            for(int i=0;i<maxChannels;i++) y[i]+=(next[i]-y[i])*k;
             if(!--cross) active=other;
         }
-        for(int i=0;i<16;++i) y[i]+=early[i]*mem;
+        for(int i=0;i<maxChannels;++i) y[i]+=early[i]*mem;
         float mix=1;
         auto direct=room.process(y,src[0],x*dryInput.next(),mix);
         shape.process(y);
         float w=wet.next()*mix*wetGate.next();
-        for(int i=0;i<16;++i) {
+        for(int i=0;i<maxChannels;++i) {
             float factor=level[i].next();
             y[i]=y[i]*(w*factor)+direct[i]*factor;
             if(!std::isfinite(y[i])) {++faults;clear();return {};}

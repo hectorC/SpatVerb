@@ -2,7 +2,7 @@
 using namespace sv;
 static Frame n3d(float x,float y,float z) {
     auto p=plane(x,y,z);
-    for(int i=0;i<16;i++) p[i]/=scale(i,false);
+    for(int i=0;i<maxChannels;i++) p[i]/=scale(i,false);
     return p;
 }
 static double power(const Frame& v,int begin,int end) {
@@ -11,7 +11,7 @@ static double power(const Frame& v,int begin,int end) {
     return e;
 }
 static void testSpace() {
-    for(int k:{4,16}) {
+    for(int k:{4,9,16,25,36}) {
         Shape s;s.prepare(48000);
         auto front=n3d(1,0,0),left=n3d(0,1,0),up=n3d(0,0,1);
         auto direction=[&](Space p,Frame from,Frame expected) {
@@ -79,7 +79,7 @@ static void testSpace() {
         for(int t=0;t<24000;t++){
             auto x=a.tick(t==0),y=b.tick(t==0);
             if(t<912) CHECK(y==Frame{});
-            for(int j=k;j<16;j++) CHECK(y[j]==0);
+            for(int j=k;j<maxChannels;j++) CHECK(y[j]==0);
             if(t==12000) b.configure(plain);
             if(t>16000) CHECK(x==y);
         }

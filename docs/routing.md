@@ -1,6 +1,6 @@
 # First audition and routing
 
-This walkthrough uses Shared return. For a mono source with its own position, see the [room model guide](room.md). Use Room Send if EAR Object already carries the direct signal.
+This walkthrough uses Shared return. See the [v0.9 format guide](formats.md) for five orders, stereo pairs and Ambisonic input. For a mono source with its own position, see the [room model guide](room.md). Use Room Send if EAR Object already carries the direct signal.
 
 Start with monitoring low. The raw multichannel WAVs in results are ACN/SN3D. Never audition them directly on speakers or headphones. Use the decoded binaural files in [the listening page](../results/v3/listen.html). For field shaping see the [Space guide](space.md).
 
@@ -8,7 +8,7 @@ Start with monitoring low. The raw multichannel WAVs in results are ACN/SN3D. Ne
 
 1. Keep the voice and its EAR Object on the dry track. Send its unrendered mono audio to a new 16-channel SpatVerb return. Use a post-fader send at a low level, or pre-fader for independent distance automation. Keep the original object's Scene route.
 2. Turn **master/parent send off** on the return before inserting effects. Insert SpatVerb with host mix at 100%, then EAR HOA. Set the output order to 3 and ACN to SN3D in SpatVerb. Pick matching third-order SN3D in EAR HOA. The sound field is already encoded. No panner or decoder belongs between these plugins.
-3. For dual mono, leave Input on Channel 1. For stereo check pins 1 and 2 are actually connected before choosing (L + R) / 2. Opposite-polarity signals cancel. REAPER may connect only pin 1 on a mono track. Check that outputs 1–16 go to track channels 1–16 in sequence. For FOA select order 1, match EAR HOA and route only 1–4. The tested configuration keeps a 16-channel track even for FOA.
+3. For dual mono, leave Input on Channel 1. For stereo check pins 1 and 2 are connected. Choose **Stereo pair** for independent channels. Choose **(L + R) / 2** only if you want a mono sum. Opposite-polarity signals cancel in the sum. REAPER may connect only pin 1 on a mono track. Check that outputs 1–16 go to track channels 1–16 in sequence. For FOA select order 1, match EAR HOA and route only 1–4. The tested configuration keeps a 16-channel track even for FOA.
 4. Use an unused contiguous range on the Scene track. Match the audio send range in EAR HOA and include the HOA item in the active programme. Verify the Scene-to-Monitoring channel count. Select **one** of EAR Binaural Monitoring or Monitoring 4+7+0. Apply listener rotation once at playback.
 5. With transport running and other sends muted, run ACN test. It clears the tail, replaces input with a −40 dBFS 440 Hz burst on each coefficient at 250 ms intervals and resumes processing automatically. Wet mute silences this generator. Test level is independent of wet gain. Check raw channel meters, since a coefficient does not equal one loudspeaker. Clear tail stops the test. For direction checks route the supplied Directions test file directly into EAR HOA without SpatVerb. Expect front, left, above and rear one second apart.
 6. Start at a low send level with the return wet gain at −12 dB. Keep the voice moving with only EAR Object. The common late field stays fixed. Mute input to let the existing tail ring out. Mute wet silences the return while processing continues. Host bypass can send dry sound into the HOA bus. Avoid bypass when testing leakage.
@@ -16,10 +16,12 @@ Start with monitoring low. The raw multichannel WAVs in results are ACN/SN3D. Ne
 | Order | Source channels | Example Scene channels | Status |
 |---|---|---|---|
 | 1 | 1–4 | 97–100 | Tested through EAR HOA |
+| 2 | 1–9 | 97–105 | Tested through EAR HOA |
 | 3 | 1–16 | 97–112 | Tested through EAR HOA |
-| 5 | 1–36 | 65–100 | Planning example only, unavailable in this build |
+| 4 | 1–25 | 65–89 | Tested through EAR HOA |
+| 5 | 1–36 | 65–100 | Tested through EAR HOA |
 
-These examples are alternatives. Confirm assignments in each session. The plugin cannot see or reserve EAR channels.
+The v0.9 EAR HOA checks used a 36-channel track, with contiguous pins and routing set to the first slot. The Scene ranges above are examples. These examples are alternatives. Confirm assignments in each session. The plugin cannot see or reserve EAR channels.
 
 ## Imported Atmos session
 

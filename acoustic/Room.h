@@ -17,7 +17,7 @@ inline Frame bearing(Position delta) {
     auto d=distance(delta);
     if(d<1.e-5) return {1}; // undefined direction at coincidence
     auto p=plane(float(delta[0]/d),float(delta[1]/d),float(delta[2]/d));
-    for(int i=1;i<16;i++) p[i]/=scale(i,false);
+    for(int i=1;i<maxChannels;i++) p[i]/=scale(i,false);
     return p;
 }
 
@@ -102,9 +102,9 @@ class Room {
             float low=a.low+p.fraction*(b.low-a.low);
             float bottom=a.bass+p.fraction*(b.bass-a.bass);
             float v=(low+p.high*(full-low)+(p.bass-1)*bottom)*p.pressure*gain;
-            for(int j=0;j<16;j++) y[j]+=v*p.direction[j];
+            for(int j=0;j<maxChannels;j++) y[j]+=v*p.direction[j];
         }
-        for(int j=0;j<16;j++) {
+        for(int j=0;j<maxChannels;j++) {
             y[j]+=onset*set.direct[j];
             direct[j]+=dry*set.direct[j];
         }

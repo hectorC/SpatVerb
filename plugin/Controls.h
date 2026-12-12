@@ -85,6 +85,7 @@ class Controls final : public juce::Component {
     juce::Label evolutionInfo;
     juce::TextButton* tabs[7]{&mix,&tail,&space,&room,&positions,&surfaces,&evolve};
     juce::Label note;
+    juce::String routing;
     juce::Label roomInfo;
     int page=0;
     bool linked=false;
@@ -100,7 +101,7 @@ class Controls final : public juce::Component {
         resetEvolution.setVisible(page==6);
         evolutionInfo.setVisible(page==6);
         for(auto* b:{&hard,&mixed,&soft}) b->setVisible(page==5);
-        note.setText(page==0?"Match ACN order, normalization and pins at both ends.":
+        note.setText(page==0?routing:
             page==1?decayNote():
             page==2?"Positive angles turn left, tilt up and roll left toward the ceiling.":
             page==6?"Expansion starts focused, then widens. Sway turns the late field.":
@@ -118,6 +119,12 @@ public:
             if(id=="startAz" || id=="startEl" || id=="focusTone") row->setEnabled(expanding);
             if(id=="swayRate") row->setEnabled(swaying);
         }
+    }
+    void setRouting(const juce::String& text,bool hoa,bool pair) {
+        routing=text;
+        if(page==0) note.setText(text,juce::dontSendNotification);
+        rows[6]->setEnabled(!hoa);
+        rows[8]->setEnabled(hoa || pair);
     }
     bool showPositions() const {return page==4;}
     void setRoomInfo(const juce::String& text,int mode,bool fromRoom) {

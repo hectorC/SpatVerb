@@ -7,13 +7,18 @@
 #include <stdexcept>
 using namespace sv;
 using Clock=std::chrono::steady_clock;
-void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=false,bool evolve=false) {
+void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=false,bool evolve=false,bool formats=false) {
     Settings settings;
+    if(formats) std::cout<<"order,";
     if(quality) std::cout<<"lines,input,";
     std::cout<<"rate,block,instances,p99_ms,worst_ms,checksum\n";
-    for(int mode=0;mode<(quality?6:1);mode++){
+    for(int mode=0;mode<(formats?2*maxOrder:quality?6:1);mode++){
     if(quality) {
         settings.lines=16<<(mode/2);
+        if(formats) {
+            settings.width=channelsFor(1+mode/2);
+            settings.lines=linesFor(settings.width,32);
+        }
         settings.spatial=mode%2; settings.diffusion=1; settings.low=1.1f;
         settings.high=.42f; settings.movement=.15f;
         if(evolve) settings.evolution={1.5f,.65f,.65f,60,15,55,70,.13f};
@@ -31,6 +36,7 @@ void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=fals
     for(int rate:{44100,48000,96000}) for(int block:{0,32,64,127,128,257,512,1024,2048})
     for(int instances:{1,4,8}) {
         if(quality && (rate!=48000 || block!=128)) continue;
+        if(formats && instances>1) continue;
         std::vector<Return> rooms(instances);
         for(auto& room:rooms) room.prepare(rate);
         std::vector<double> times;
@@ -40,18 +46,20 @@ void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=fals
             auto start=Clock::now();
             for(auto& room:rooms) {
                 room.configure(settings);
-                for(int j=0;j<block;++j) checksum+=room.tick(j==0?0.01f:0.f,j==0?plane(.36f,.48f,.8f):Frame{})[j%16];
+                for(int j=0;j<block;++j) checksum+=room.tick(j==0?0.01f:0.f,j==0?plane(.36f,.48f,.8f):Frame{})[j%settings.width];
             }
             auto ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
             if(n>=0) times.push_back(ms);
         }
         std::sort(times.begin(),times.end());
+        if(formats) std::cout<<orderFor(settings.width)<<',';
         if(quality) std::cout<<settings.lines<<','<<(room?(mode%2?"room3":"room1"):settings.spatial?"HOA":"mono")<<',';
         std::cout<<rate<<','<<block<<','<<instances<<','<<times[runs*99/100-1]<<','<<times.back()<<','<<checksum<<'\n';
     }
     }
 }
 int main(int argc,char** argv) try {
+    if(argc==2 && std::string(argv[1])=="format-profile") {bench(true,false,false,false,false,true);return 0;}
     if(argc==2 && std::string(argv[1])=="evolve-profile") {bench(true,false,false,false,true);return 0;}
     if(argc==2 && std::string(argv[1])=="onset-profile") {bench(true,false,false,true);return 0;}
     if(argc==2 && std::string(argv[1])=="room-profile") {bench(true,true,true);return 0;}
@@ -123,8 +131,9 @@ int main(int argc,char** argv) try {
        || !(s.diffusion>=0 && s.diffusion<=1 && s.low>=.25 && s.low<=2 && s.high>=.1f && s.high<=1.5f &&
          s.movement>=0 && s.movement<=1 && s.rate>=.02f && s.rate<=1 && s.memory>=0 && s.memory<=1)
        || (s.lines!=16 && s.lines!=32 && s.lines!=64)
-       || (s.width!=4 && s.width!=16)) throw std::runtime_error("Invalid input or settings");
+       || (s.width!=channelsFor(orderFor(s.width)))) throw std::runtime_error("Invalid input or settings");
     std::ofstream out(argv[2],std::ios::binary);
+    s.lines=linesFor(s.width,s.lines);
     Return reverb;
     reverb.prepare(rate);
     reverb.configure(s);

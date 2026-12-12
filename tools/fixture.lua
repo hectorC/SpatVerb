@@ -120,7 +120,7 @@ if ear>=0 then
   setInt(0,0)
   setInt(1,1)
   save("earfirst")
-  r.TrackFX_SetParamNormalized(t,fx,5,1)
+  r.TrackFX_SetParamNormalized(t,fx,5,.5)
   r.TrackFX_SetParamNormalized(t,fx,1,0)
   setInt(1,3)
   save("earthird")
@@ -137,7 +137,7 @@ if ear>=0 then
   r.TrackFX_SetEnabled(t,fx,true)
   r.TrackFX_Delete(t,ear)
 end
-r.TrackFX_SetParamNormalized(t,fx,5,1)
+r.TrackFX_SetParamNormalized(t,fx,5,.5)
 r.TrackFX_SetParamNormalized(t,fx,1,0)
 -- Recall the full matrix, including ACN channels that a mono item leaves disconnected.
 for i=0,15 do r.TrackFX_SetPinMappings(t,fx,0,i,1<<i,0) end
@@ -147,7 +147,7 @@ for _,width in ipairs({4,16}) do
   r.DeleteTrackMediaItem(t,r.GetTrackMediaItem(t,0))
   r.SetEditCurPos(0,false,false)
   r.InsertMedia(root.."/ids"..width..".wav",0)
-  r.TrackFX_SetParamNormalized(t,fx,5,width==4 and 0 or 1)
+  r.TrackFX_SetParamNormalized(t,fx,5,width==4 and 0 or .5)
   save("hoa"..width)
 end
 r.TrackFX_SetParamNormalized(t,fx,9,0)

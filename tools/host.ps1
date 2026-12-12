@@ -1,4 +1,4 @@
-param([switch]$OnsetOnly,[string]$Reaper = "C:\Program Files\REAPER (x64)\reaper.exe")
+param([switch]$OnsetOnly,[switch]$FormatsOnly,[string]$Reaper = "C:\Program Files\REAPER (x64)\reaper.exe")
 $ErrorActionPreference="Stop"
 $root=(Resolve-Path "$PSScriptRoot/..").Path
 Set-Location $root
@@ -10,6 +10,9 @@ New-Item -ItemType Directory -Path "$lab/decoders" -Force | Out-Null
 if(Test-Path "$common/sparta_ambiBIN.vst3"){Copy-Item -LiteralPath "$common/sparta_ambiBIN.vst3" -Destination "$lab/decoders" -Recurse -Force}
 $paths="$folder;$common\IEM;$common\ear-production-suite;$lab\decoders"
 
+if ($FormatsOnly) {
+    $paths+=";$env:ProgramFiles\Steinberg\VSTPlugins\IEM"
+}
 Copy-Item results/pulse.wav,results/dry.wav,results/Orbit-in-RAW-HOA16-DO-NOT-PLAY.wav -Destination $lab
 python -c "import numpy as np;from scipy.io import wavfile as w;import sys;y=w.read('results/IDs-RAW-HOA16-DO-NOT-PLAY.wav')[1];[w.write(sys.argv[1]+'/ids'+str(k)+'.wav',48000,y[:,:k]) for k in (4,16)]" $lab
 if ($LASTEXITCODE) {throw 'Test audio missing'}
@@ -31,6 +34,23 @@ function Invoke-LabReaper([string]$command) {
     if(!$process.WaitForExit(180000)){throw "Lab process $($process.Id) timed out"}
 }
 Write-Output $lab
+if ($FormatsOnly) {
+    python tools/formats.py $lab --prepare
+    if ($LASTEXITCODE) {throw 'Input generation failed'}
+    Invoke-LabReaper "-new `"$root\tools\formats.lua`""
+    Get-Content "$lab/formats.log"
+    if (!(Select-String -Quiet '^done' "$lab/formats.log")) {throw 'Format fixture failed'}
+    foreach($line in (Get-Content "$lab/formats.log")) {
+        if ($line -match '^project (\w+)$') {
+            $name=$Matches[1]
+            Write-Output "Rendering $name"
+            Invoke-LabReaper "-renderproject `"$lab\$name.rpp`""
+        }
+    }
+    python tools/formats.py $lab
+    if ($LASTEXITCODE) {throw 'Format comparison failed'}
+    return
+}
 Invoke-LabReaper "-new `"$root\tools\fixture.lua`""
 if(!(Select-String -Quiet '^done' "$lab/fixture.log")){throw "Fixture failed"}
 if($OnsetOnly){

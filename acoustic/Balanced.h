@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Mix.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -94,7 +95,7 @@ class Balanced {
             recent.fill(0);tail.fill(0);overlap.fill(0);
         }
     };
-    std::array<Channel,17> channels;
+    std::array<Channel,1+maxChannels> channels;
     void advance(Channel& c) const {
         auto& current=c.history[c.cursor];
         for(int j=0;j<block;j++) {

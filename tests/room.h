@@ -28,7 +28,7 @@ static void testRoom() {
     g.absorption.fill(100);g.absorption[1]=75;
     Settings s;s.room.mode=1;s.room.geometry=g;
     s.room.muteLate=true;s.room.earlyDb=s.wetDb=0;
-    for(int rate:{44100,48000,96000}) for(int width:{4,16}) {
+    for(int rate:{44100,48000,96000}) for(int width:{4,9,16,25,36}) {
         s.width=width;
         Return r;r.prepare(rate);r.configure(s);
         // x=7 reflected in x=10 arrives from x=13. Listener at x=5.
@@ -39,7 +39,7 @@ static void testRoom() {
             if(j<onset) CHECK(y==Frame{});
             if(j==onset) CHECK(y[0]>0);
             CHECK(std::abs(y[3]-y[0])<1.e-6);
-            for(int c=width;c<16;c++) CHECK(y[c]==0);
+            for(int c=width;c<maxChannels;c++) CHECK(y[c]==0);
             integral+=y[0];
         }
         CHECK(std::abs(integral-.0625)<1.e-5);

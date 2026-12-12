@@ -14,7 +14,7 @@ struct Space {
 };
 
 class Shape {
-    using Matrix=std::array<Frame,16>;
+    using Matrix=std::array<Frame,maxChannels>;
     static constexpr float rad=std::numbers::pi_v<float>/180;
     struct Axis {
         Matrix basis{},inverse{};
@@ -55,7 +55,7 @@ class Shape {
         if(angle==0) return;
         float c=std::cos(rad*angle),s=std::sin(rad*angle);
         float cm=c,sm=s;
-        int order=k==4?1:3;
+        int order=orderFor(k);
         for(int m=1;m<=order;m++) {
             for(int l=m;l<=order;l++) {
                 int mid=l*(l+1);
@@ -82,18 +82,19 @@ class Shape {
         for(auto& row:m) for(auto& v:row) if(std::abs(v)<1.e-6f) v=0;
     }
     void tables() {
-        // 5 Gauss-Legendre latitudes x 10 longitudes integrate products through
-        // degree 8 (two third-order fields and the quadratic elevation mask).
-        constexpr double nodes[]={0,.5384693101056831,-.5384693101056831,.906179845938664,-.906179845938664};
-        constexpr double weights[]={.5688888888888889,.4786286704993665,.4786286704993665,.2369268850561891,.2369268850561891};
+        // Degree 13 covers two fifth-order fields and the cubic vertical mask.
+        constexpr double nodes[]={0,.4058451513773972,-.4058451513773972,.7415311855993944,
+            -.7415311855993944,.9491079123427585,-.9491079123427585};
+        constexpr double weights[]={.4179591836734694,.3818300505051189,.3818300505051189,
+            .2797053914892766,.2797053914892766,.1294849661688697,.1294849661688697};
         X={};Y={};Z={};latitude={};hemisphere={};pitchAxis={};rollAxis={};
-        for(int a=0;a<5;a++) for(int b=0;b<10;b++) {
-            double az=2*std::numbers::pi*b/10;
+        for(int a=0;a<7;a++) for(int b=0;b<14;b++) {
+            double az=2*std::numbers::pi*b/14;
             double r=std::sqrt(1-nodes[a]*nodes[a]);
             float x=float(r*std::cos(az)),y=float(r*std::sin(az)),z=float(nodes[a]);
             auto p=plane(x,y,z),rx=plane(x,-z,y),ry=plane(z,y,-x);
-            for(int i=0;i<16;i++) for(int j=0;j<16;j++) {
-                float w=float(weights[a]/20)*p[j]/(scale(i,false)*scale(j,false));
+            for(int i=0;i<maxChannels;i++) for(int j=0;j<maxChannels;j++) {
+                float w=float(weights[a]/28)*p[j]/(scale(i,false)*scale(j,false));
                 float v=w*p[i];
                 X[i][j]+=v*x;Y[i][j]+=v*y;Z[i][j]+=v*z;
                 // Complementary cubic elevation masks, smooth at both poles.

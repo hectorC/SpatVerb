@@ -7,7 +7,7 @@ namespace sv {
 class EvolvingTail {
     Network upper,lower,shortTail;
     Ramp split,focus,bass,treble,width,rate;
-    std::array<Ramp,16> direction{};
+    std::array<Ramp,maxChannels> direction{};
     Frame low{};
     double fs=48000,phase=0;
     float pole=0,lastTime=0;
@@ -62,7 +62,7 @@ public:
             float az=e.azimuth*std::numbers::pi_v<float>/180;
             float el=e.elevation*std::numbers::pi_v<float>/180;
             auto point=plane(std::cos(az)*std::cos(el),std::sin(az)*std::cos(el),std::sin(el));
-            for(int i=0;i<16;i++) direction[i].set(point[i]/scale(i,false),samples);
+            for(int i=0;i<maxChannels;i++) direction[i].set(point[i]/scale(i,false),samples);
             bass.set(1-std::max(0.f,e.focusTone*.01f),samples);
             treble.set(1+std::min(0.f,e.focusTone*.01f),samples);
         }
@@ -86,7 +86,7 @@ public:
         if(expand) {
             auto early=shortTail.tick(input,gate);
             float lo=bass.next(),hi=treble.next();
-            for(int i=0;i<16;i++) {
+            for(int i=0;i<maxChannels;i++) {
                 float delta=(early[i]-low[i])*pole;
                 early[i]=hi*early[i]+(lo-hi)*(low[i]+delta);
                 low[i]+=2*delta;

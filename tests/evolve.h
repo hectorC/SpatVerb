@@ -1,5 +1,5 @@
 void evolutionTest() {
-    for(int width:{4,16}) {
+    for(int width:{4,9,16,25,36}) {
         Return ref,changed;
         ref.prepare(48000);changed.prepare(48000);
         Settings p;
@@ -12,7 +12,7 @@ void evolutionTest() {
             auto a=ref.tick(i==0),b=changed.tick(i==0);
             CHECK(a[0]==b[0]);
             if(i<912) CHECK(b==Frame{});
-            for(int j=width;j<16;j++) CHECK(b[j]==0);
+            for(int j=width;j<maxChannels;j++) CHECK(b[j]==0);
             if(i>=912 && i<1800) {
                 early+=b[0]*b[0];
                 error+=(b[1]-b[0])*(b[1]-b[0])+b[2]*b[2]+b[3]*b[3];
@@ -40,11 +40,12 @@ void evolutionTest() {
     p.buildupMs=210;p.texture=.3f;p.diffusion=1;
     for(int i=0;i<90000;i++) {
         if(i%701==0) {
+            p.width=channelsFor(1+(i/701)%5);
             p.evolution=i/701%3?Evolution{1.7f,.25f,.6f,65,30,-90,75,.17f}:Evolution{};
             r.configure(p);
         }
         Frame input{};
-        input[i%16]=.02f;
+        input[i%p.width]=.02f;
         for(float v:r.tick(0,input)) CHECK(std::isfinite(v) && std::abs(v)<1);
     }
     p.evolution={1.7f,.25f,.6f,65,30,-90,75,.17f};

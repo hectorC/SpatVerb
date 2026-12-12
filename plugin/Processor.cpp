@@ -17,12 +17,12 @@ class Processor final : public AudioProcessor {
         number("trim","Input (dB)",-60,12,0,-12);
         number("wet","Wet (dB)",-60,12,-12,-12);
         list.add(std::make_unique<AudioParameterBool>(ParameterID{"mute",1},"Mute input / keep tail",false));
-        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"order",1},"Output order",StringArray{"1  /  4 ch","3  /  16 ch"},1));
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"order",1},"Output order",StringArray{"1  /  4 ch","2  /  9 ch","3  /  16 ch","4  /  25 ch","5  /  36 ch"},2));
         list.add(std::make_unique<AudioParameterChoice>(ParameterID{"norm",1},"ACN",StringArray{"SN3D","N3D"},0));
-        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"source",1},"Input",StringArray{"Channel 1","(L + R) / 2"},0));
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"source",1},"Input",StringArray{"Channel 1","(L + R) / 2","Stereo pair (+/- 30 deg)"},0));
         list.add(std::make_unique<AudioParameterBool>(ParameterID{"silence",1},"Mute wet",false));
-        list.add(std::make_unique<AudioParameterBool>(ParameterID{"hoa",2},"Ambisonic input (ignore mono)",false));
-        number("memory","HOA directional onset (%)",0,100,35,50);
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"hoa",2},"Ambisonic input override",false));
+        number("memory","Spatial input onset (%)",0,100,35,50);
         number("diffuse","Diffusion (%)",0,100,100,50);
         number("low","Low decay ratio",.25f,2,1.1f,1);
         number("high","High decay ratio",.1f,1.5f,.42f,1);
@@ -128,14 +128,32 @@ class Processor final : public AudioProcessor {
         *azimuth=raw("azimuth"),*elevation=raw("elevation"),*height=raw("height"),
         *spread=raw("spread"),*colour=raw("colour"),*upper=raw("upper"),
         *lower=raw("lower"),*yaw=raw("yaw"),*pitch=raw("pitch"),*roll=raw("roll");
+    sv::StereoEncoder stereo;
     sv::Ramp gate, fold;
     bool start=true;
 public:
     State& parameters() {return state;}
-    int roomMode() const {return *hoa>.5f?-1:int(mode->load());}
+    bool stereoPair() const {return *hoa<.5f && *source>1.5f;}
+    bool ambisonic() const {return *hoa>.5f;}
+    int requestedWidth() const {return sv::channelsFor(1+std::clamp(int(order->load()),0,4));}
+    int activeWidth() const {return std::min(getTotalNumOutputChannels(),requestedWidth());}
+    int selectedLines() const {return 16<<std::clamp(int(size->load()),0,2);}
+    int roomMode() const {return ambisonic() || stereoPair()?-1:int(mode->load());}
+    String routingInfo() const {
+        int k=activeWidth(),lines=sv::linesFor(k,selectedLines());
+        if(ambisonic() && getTotalNumInputChannels()<k) return "Input muted. Connect a matching Ambisonic bus.";
+        if(stereoPair() && getTotalNumInputChannels()<2) return "Input muted. Stereo pair needs two channels.";
+        String note=String(k)+" active ACN channels   /   "+String(lines)+" lines";
+        if(lines!=selectedLines()) note+=" (auto)";
+        if(requestedWidth()>k) note+="   /   Limited by host bus";
+        else if(stereoPair()) note+="   /   Check pins 1 and 2";
+        else if(!ambisonic() && *source>.5f) note+="   /   Opposite polarities cancel";
+        return note;
+    }
     bool linked() const {return roomMode()>0 && *tailModel>.5f;}
     float effectiveDecay() const {return linked()?sv::RoomEstimate(roomSettings().geometry).seconds[1]:decay();}
     String roomInfo(bool positions) const {
+        if(stereoPair()) return "Room is inactive with the stereo pair. Use Channel 1 or the mono sum.";
         if(*hoa>.5f) return "Room is inactive with Ambisonic input.";
         if(*mode<.5f) return "Choose Room Send or Room Insert to hear these settings.";
         auto p=roomSettings();
@@ -180,23 +198,27 @@ public:
     std::atomic<int> command{0};
     std::atomic<float> inPeak{},outPeak{};
     Processor():AudioProcessor(BusesProperties()
-        .withInput("Send",AudioChannelSet::ambisonic(3),true)
-        .withOutput("Wet ACN",AudioChannelSet::ambisonic(3),true)) {}
+        .withInput("Send",AudioChannelSet::ambisonic(sv::maxOrder),true)
+        .withOutput("Wet ACN",AudioChannelSet::ambisonic(sv::maxOrder),true)) {}
     bool isBusesLayoutSupported(const BusesLayout& b)const override {
         auto in=b.getMainInputChannelSet(), out=b.getMainOutputChannelSet();
-        return (out==AudioChannelSet::ambisonic(3)||out==AudioChannelSet::ambisonic(1))
-            && (in==out || in==AudioChannelSet::mono());
+        // REAPER otherwise negotiates a 16-pin layout even on 36-channel tracks.
+        // Hold the full pin map so an order change never requires reinsertion.
+        if(PluginHostType().isReaper()) return in==out && out==AudioChannelSet::ambisonic(sv::maxOrder);
+        int degree=out.getAmbisonicOrder();
+        return degree>=1 && degree<=sv::maxOrder
+            && (in==out || in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
     }
     void prepareToPlay(double rate,int) override {engine.prepare(rate); start=true; pulse=-1;command=0;}
     void reset() override {engine.clear();pulse=-1;command=0;start=true;}
     void releaseResources() override {}
     String status() const {
-        String path=*hoa>.5f?(*mode>.5f?"HOA  /  ROOM DISABLED":"HOA"):
+        String path=ambisonic()?"HOA":stereoPair()?"STEREO PAIR":
             *mode>1.5f?"ROOM INSERT":*mode>.5f?"ROOM SEND":"SHARED";
-        bool dry=*hoa<.5f && *mode>1.5f && *roomWet<100;
-        return String("SpatVerb   /   ")+path+(dry?"   /   DIRECT ON":"   /   WET ONLY")
+        bool dry=roomMode()==2 && *roomWet<100;
+        return String("SpatVerb   /   ")+path+"   /   "+String(activeWidth())+"ch OUT"+(dry?"   /   DIRECT ON":"   /   WET ONLY")
             +"   /   "+(*freeze>.5f?String("FROZEN"):String(effectiveDecay(),2)+" s"+(linked()?" FROM ROOM":""))
-            +(*hoa>.5f && getTotalNumInputChannels()==1?"   INPUT NEEDS HOA BUS":"");
+            +(requestedWidth()>activeWidth()?"  BUS LIMIT":"");
     }
     void preset(int choice) {
         const bool hall=choice==1, field=choice==2;
@@ -225,20 +247,21 @@ public:
     void processBlock(AudioBuffer<float>& buf,MidiBuffer&) override {
         ScopedNoDenormals guard;
         int n=getTotalNumOutputChannels(),rate=int(getSampleRate());
-        int active=std::min(n,order->load()>0.5f?16:4);
+        int active=activeWidth();
         int cmd=command.exchange(0);
         if(cmd) {engine.clear();pulse=cmd==1?0:-1;}
-        bool spatial=*hoa>.5f;
+        bool fieldInput=ambisonic(),pair=!fieldInput && *source>1.5f;
+        bool spatial=fieldInput || pair, n3d=*norm>.5f;
         int inputs=getTotalNumInputChannels();
-        engine.configure({decay(),*pre,*trim,*wet,*mute>0.5f,*norm>0.5f,active,
+        engine.configure({decay(),*pre,*trim,*wet,*mute>0.5f,n3d,active,
             *diffuse*.01f,*low,*high,*motion*.01f,*speed,*freeze>.5f,spatial,*memory*.01f,
-            16<<std::clamp(int(size->load()),0,2),
+            selectedLines(),
             {*envelopment,*bias,*azimuth,*elevation,*height,*spread,*colour>.5f,*upper,*lower,*yaw,*pitch,*roll},
             roomSettings(),*silence>.5f,*buildup,*texture*.01f,*modulation*.01f,
             {*upperTime,*lowerTime,*expansion,*startAz,*startEl,*focusTone,*sway,*swayRate}});
         int ramp=start?0:rate/50;
         gate.set(*silence>0.5f?0.f:1.f,ramp);
-        fold.set(*source>0.5f && getTotalNumInputChannels()>1?0.5f:0.f,ramp);
+        fold.set(!spatial && *source>0.5f && inputs>1?0.5f:0.f,ramp);
         start=false;
         auto p=buf.getArrayOfWritePointers();
         float a=0,b=0;
@@ -246,9 +269,14 @@ public:
             float k=fold.next();
             float x=k>0?p[0][i]*(1-k)+p[1][i]*k:p[0][i];
             sv::Frame src{};
-            if(inputs>=active) for(int j=0;j<active;j++) {
-                src[j]=p[j][i];
-                if(spatial) a=std::max(a,std::abs(src[j]));
+            if(pair && inputs>=2) {
+                src=stereo.encode(p[0][i],p[1][i],active,n3d);
+                a=std::max({a,std::abs(p[0][i]),std::abs(p[1][i])});
+            } else if(fieldInput && inputs>=active) {
+                for(int j=0;j<active;j++) {
+                    src[j]=p[j][i];
+                    a=std::max(a,std::abs(src[j]));
+                }
             }
             if(!spatial) a=std::max(a,std::abs(x));
             bool test=pulse>=0;
@@ -257,7 +285,7 @@ public:
             float g=gate.next();
             if(!test) g=1;
             for(int c=0;c<n;++c) {
-                p[c][i]=y[c]*g;
+                p[c][i]=c<active?y[c]*g:0.f;
                 b=std::max(b,std::abs(p[c][i]));
             }
         }
@@ -266,7 +294,7 @@ public:
     }
     void getStateInformation(MemoryBlock& dest) override {
         auto v=state.copyState();
-        v.setProperty("schema",9,nullptr);
+        v.setProperty("schema",10,nullptr);
         v.setProperty("seed",String(sv::Return::seed),nullptr);
         v.setProperty("network","fdn-v2",nullptr);
         copyXmlToBinary(*v.createXml(),dest);
@@ -275,7 +303,7 @@ public:
         auto xml=getXmlFromBinary(data,size);
         if(!xml || !xml->hasTagName("SpatVerb") || xml->getStringAttribute("seed")!=String(sv::Return::seed)) return;
         int schema=xml->getIntAttribute("schema");
-        if(schema<1 || schema>9 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
+        if(schema<1 || schema>10 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
         auto v=ValueTree::fromXml(*xml);
         if(schema==1) {
             if(v.getNumChildren()!=9) return;
@@ -317,6 +345,10 @@ public:
             auto* r=static_cast<RangedAudioParameter*>(getParameters()[i]);
             v.appendChild(ValueTree("PARAM",{{"id",r->paramID},{"value",0.f}}),nullptr);
         }
+        if(schema<10) {
+            auto oldOrder=v.getChildWithProperty("id","order");
+            if(float(oldOrder["value"])==1.f) oldOrder.setProperty("value",2.f,nullptr);
+        }
         if(v.getNumChildren()!=getParameters().size()) return;
         for(auto* param:getParameters()) {
             auto* r=dynamic_cast<RangedAudioParameter*>(param);
@@ -354,13 +386,21 @@ class Panel final:public AudioProcessorEditor,private Timer {
     Processor& proc;
     Controls controls;
     Label title,meters;
-    Label networkLabel{"networkLabel","Network"};
+    Label networkLabel{"networkLabel","Network"},automatic;
     ComboBox network{"Network"};
     std::unique_ptr<Processor::NetworkAttachment> networkAttachment;
     TextButton clear{"Clear tail / stop test"},test{"Run ACN test (-40 dBFS)"};
     TextButton neutral{"Neutral Test"},hall{"Surround Hall"},field{"Suspended Field"};
     void timerCallback()override{
         title.setText(proc.status(),dontSendNotification);
+        int minimum=sv::linesFor(proc.activeWidth(),16);
+        bool raised=minimum>proc.selectedLines();
+        if(raised) automatic.setText("Auto "+String(minimum)+" lines for order "+String(sv::orderFor(proc.activeWidth())),dontSendNotification);
+        if(automatic.isVisible()!=raised) {
+            automatic.setVisible(raised);
+            resized();
+        }
+        controls.setRouting(proc.routingInfo(),proc.ambisonic(),proc.stereoPair());
         controls.setRoomInfo(proc.roomInfo(controls.showPositions()),proc.roomMode(),proc.linked());
         controls.setEvolution(proc.evolutionInfo(),proc.expanding(),proc.swaying());
         auto db=[](float v){return Decibels::toString(Decibels::gainToDecibels(v),1);};
@@ -369,6 +409,8 @@ class Panel final:public AudioProcessorEditor,private Timer {
     }
 public:
     Panel(Processor& p):AudioProcessorEditor(p),proc(p),controls(p.parameters(),[this]{proc.resetSpace();}){
+        addChildComponent(automatic);
+        automatic.setColour(Label::textColourId,Colours::aquamarine);
         timerCallback();
         title.setColour(Label::textColourId,Colours::aquamarine);
         addAndMakeVisible(title);addAndMakeVisible(controls);addAndMakeVisible(meters);
@@ -398,6 +440,7 @@ public:
         field.setBounds(presets.reduced(2));
         auto row=r.removeFromTop(36).reduced(2,4);
         networkLabel.setBounds(row.removeFromLeft(110));
+        if(automatic.isVisible()) automatic.setBounds(row.removeFromRight(184));
         network.setBounds(row);
         auto buttons=r.removeFromBottom(32);
         clear.setBounds(buttons.removeFromLeft(buttons.getWidth()/2).reduced(2));

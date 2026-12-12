@@ -1,12 +1,16 @@
-# SpatVerb 0.8.0 · Windows preview
+# SpatVerb 0.9.0 · Windows preview
+
+[Headphone comparison](results/v9/listen.html) · [Formats and tests](docs/formats.md) · [Return controls](results/v9/formats.png) · [ACN pin map](results/v9/channels.csv)
+
+**Return → Output order** now supports orders 1–5 for mono, stereo and matching Ambisonic input. Third order remains the default. Select **Stereo pair** under **Input** to preserve both sides of a stereo send. The output is Ambisonic and needs a matching decoder.
+
+[Windows VST3 bundle](results/SpatVerb-0.9.0-win64.zip) · [Single-file VST3](results/0.9.0/SpatVerb.vst3)
+
+## Previous listening tests
 
 [Headphone comparison](results/v8/listen.html) · [Room model and measurements](docs/acoustics.md) · [Room controls](results/v8/room.png) · [Surface controls](results/v8/surfaces.png)
 
 Select **Room Send** or **Room Insert** on the **Room** tab, then set **Late decay** to **From room**. Change the dimensions in **Positions** and choose a material for each wall, floor and ceiling in **Surfaces**. The low, mid and high decay targets update as you edit. Choose **Manual** (the default) to set the tail independently.
-
-[Windows VST3 bundle](results/SpatVerb-0.8.0-win64.zip) · [Single-file VST3](results/0.8.0/SpatVerb.vst3)
-
-## Previous listening tests
 
 [Spatial listening room](results/v7/listen.html) · [Evolve controls and measurements](docs/evolution.md) · [Editor preview](results/v7/evolve.png)
 
@@ -28,7 +32,7 @@ Open **Space** for envelopment, directional bias, vertical distribution, upper a
 
 - [0.3 listening room](results/v3/listen.html) and [spatial controls and tests](docs/space.md)
 
-The default is a mono send on channel 1, a 32-line feedback network and third-order ACN/SN3D output. Select a stereo average explicitly or enable Ambisonic input for a matching 4- or 16-channel field. Check the input pins first. Controls include onset diffusion, low and high decay ratios, movement, 16/32/64 lines, extended decay and freeze.
+The default is a mono send on channel 1, a 32-line feedback network and third-order ACN/SN3D output. Select a stereo average explicitly or enable Ambisonic input override for a matching 4-, 9-, 16-, 25- or 36-channel field. Check the input pins first. Controls include onset diffusion, low and high decay ratios, movement, 16/32/64 lines, extended decay and freeze.
 
 - [Routing and first audition](docs/routing.md)
 - [0.2 measurements and limitations](docs/v2.md) and [0.1 baseline](docs/validation.md)
@@ -90,7 +94,7 @@ python tools/room_listen.py
 
 ## Install locally
 
-Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **Late decay** on the **Room** tab. The following commands are for a fresh per-user install.
+Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **5 / 36 ch** under **Return → Output order**. The following commands are for a fresh per-user install.
 
 ~~~powershell
 $dir=Join-Path $env:LOCALAPPDATA 'Programs/Common/VST3'

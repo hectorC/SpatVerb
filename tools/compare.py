@@ -4,10 +4,10 @@ import numpy as np
 from scipy.io import wavfile
 lab=Path(sys.argv[1])
 onset_only="--onset" in sys.argv[2:]
-out=Path("results/v8" if onset_only else "results/v5")
+out=Path("results/v9" if onset_only else "results/v5")
 out.mkdir(exist_ok=True,parents=True)
 log=(lab/"fixture.log").read_text()
-assert "width 16 16" in log and "EAR failed" not in log
+assert "width 36 36" in log and "EAR failed" not in log
 for i in range(16):
     assert any(f"{i} {pin} {1<<i}" in log.splitlines() for pin in ([1] if i==0 else [0,1<<i]))
 def read(name):
@@ -54,7 +54,7 @@ if onset_only:
     assert not np.array_equal(read("third"),read("evolution"))
     audio=read("BinauralDecoder")
     assert audio.shape==(432000,2) and np.isfinite(audio).all() and np.any(audio[:,0]!=audio[:,1])
-    (out/"host.json").write_text(json.dumps(result,indent=2))
+    (out/"regression.json").write_text(json.dumps(result,indent=2))
     sys.exit(0)
 for name,skip in [("BinauralDecoder",0),("iem16",0),("iem64",0),("iemOrbit",0),("iemDiffuse",0),("sparta_ambiBIN",96000)]:
     if not (lab/(name+".wav")).exists(): continue

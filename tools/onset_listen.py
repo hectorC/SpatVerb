@@ -7,7 +7,10 @@ from onset import sources, variants, clips, p, out, fs
 
 evolving='--evolve' in sys.argv
 rooms='--rooms' in sys.argv
-if rooms:
+formats='--formats' in sys.argv
+if formats:
+    from formats import variants, p, out
+elif rooms:
     from acoustics import variants, p, out
 elif evolving:
     from evolve import variants, p, out
@@ -45,10 +48,16 @@ for key in variants:
         bank[i][key]=chunk
 (out/'levels.json').write_text(json.dumps(report,indent=2))
 template=Path(__file__).with_suffix('.html').read_text(encoding='utf8')
-prefix='rooms' if rooms else 'evolve' if evolving else 'onset'
+prefix='formats' if formats else 'rooms' if rooms else 'evolve' if evolving else 'onset'
 modes=Path(__file__).with_name(prefix+'_modes.js').read_text(encoding='utf8')
 field=''
-if rooms:
+if formats:
+    field=Path(__file__).with_name('formats_field.html').read_text(encoding='utf8')
+    template=template.replace('%TITLE%','Spatial detail and stereo input').replace('%VERSION%','0.9')
+    template=template.replace("clips[i][2]+' s decay'","'ACN / SN3D · 64 lines'").replace('3rd order','Orders 1–5')
+    template=template.replace('The reference uses the %BASELINE% defaults with the decay shown above.',
+                              'The optional dry signal is centred. The channel strip shows active outputs before decoding.')
+elif rooms:
     modes=modes.replace('%ROOMS%',(out/'rooms.json').read_text())
     field=Path(__file__).with_name('rooms_field.html').read_text(encoding='utf8')
     template=template.replace('%TITLE%','How the room shapes the tail').replace('%VERSION%','0.8')

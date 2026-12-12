@@ -12,6 +12,20 @@ template<typename T> T* findControl(Component& parent,const String& name) {
 int main(int argc,char** argv) {
     ScopedJuceInitialiser_GUI init;
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
+    auto layout=processor->getBusesLayout();
+    CHECK(layout.getMainOutputChannelSet()==AudioChannelSet::ambisonic(5));
+    for(int n=1;n<=5;n++) {
+        auto acn=AudioChannelSet::ambisonic(n);
+        layout.outputBuses.set(0,acn);
+        for(auto input:{AudioChannelSet::mono(),AudioChannelSet::stereo(),acn}) {
+            layout.inputBuses.set(0,input);
+            CHECK(processor->checkBusesLayoutSupported(layout));
+        }
+        layout.inputBuses.set(0,AudioChannelSet::ambisonic(n==1?2:1));
+        CHECK(!processor->checkBusesLayoutSupported(layout));
+    }
+    layout.outputBuses.set(0,AudioChannelSet::stereo());
+    CHECK(!processor->checkBusesLayoutSupported(layout));
     std::unique_ptr<AudioProcessorEditor> panel(processor->createEditor());
     ComboBox* network=nullptr;
     for(auto* child:panel->getChildren())
@@ -23,6 +37,23 @@ int main(int argc,char** argv) {
     CHECK(findControl<Slider>(*panel,"diffuse")->getValue()==100);
     CHECK(std::abs(findControl<Slider>(*panel,"high")->getValue()-.42)<1.e-5);
     CHECK(processor->getParameters().size()==73);
+    auto* order=findControl<ComboBox>(*panel,"order");
+    auto* input=findControl<ComboBox>(*panel,"source");
+    CHECK(order && order->getNumItems()==5 && order->getSelectedItemIndex()==2);
+    CHECK(input && input->getNumItems()==3 && input->getSelectedItemIndex()==0);
+    for(int i=0;i<5;i++) {
+        order->setSelectedItemIndex(i,sendNotificationSync);
+        CHECK(processor->getParameters()[5]->getValue()==.25f*i);
+    }
+    input->setSelectedItemIndex(2,sendNotificationSync);
+    MemoryBlock routing;
+    processor->getStateInformation(routing);
+    order->setSelectedItemIndex(2,sendNotificationSync);
+    input->setSelectedItemIndex(0,sendNotificationSync);
+    processor->setStateInformation(routing.getData(),int(routing.getSize()));
+    CHECK(order->getSelectedItemIndex()==4 && input->getSelectedItemIndex()==2);
+    order->setSelectedItemIndex(2,sendNotificationSync);
+    input->setSelectedItemIndex(0,sendNotificationSync);
     findControl<TextButton>(*panel,"Decay")->onClick();
     MemoryBlock onset;
     for(auto id:{"buildup","texture","modulation"}) {
@@ -116,7 +147,12 @@ int main(int argc,char** argv) {
     }
     if(argc>=2) {
         bool surfaces=argc==3 && String(argv[2])=="surfaces";
-        if(surfaces) {
+        bool formats=argc==3 && String(argv[2])=="formats";
+        if(formats) {
+            mode->setSelectedItemIndex(0,sendNotificationSync);
+            order->setSelectedItemIndex(4,sendNotificationSync);
+            input->setSelectedItemIndex(2,sendNotificationSync);
+        } else if(surfaces) {
             findControl<TextButton>(*panel,"Mixed")->onClick();
             for(auto setting:{std::pair{"frontMat",2},{"rightMat",6},{"leftMat",6},{"floorMat",3},{"ceilingMat",7}})
                 findControl<ComboBox>(*panel,setting.first)->setSelectedItemIndex(setting.second,sendNotificationSync);
@@ -128,7 +164,7 @@ int main(int argc,char** argv) {
         }
         panel.reset();
         panel.reset(processor->createEditor());
-        findControl<TextButton>(*panel,surfaces?"Surfaces":argc==3?"Evolve":"Room")->onClick();
+        findControl<TextButton>(*panel,formats?"Return":surfaces?"Surfaces":argc==3?"Evolve":"Room")->onClick();
         if(surfaces) CHECK(!findControl<Slider>(*panel,"rt")->isEnabled());
         auto image=panel->createComponentSnapshot(panel->getLocalBounds());
         auto file=File::getCurrentWorkingDirectory().getChildFile(argv[1]);

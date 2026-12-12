@@ -108,7 +108,7 @@ class Network {
     std::array<int,64> perm{};
     int count=16,age=0,longest=0;
     double fs=48000;
-    float a{},b{},norm{};
+    float a{},b{},norm{},outputGain{};
     Settings previous;
     float lastFade=0;
     bool fresh=true;
@@ -193,6 +193,7 @@ public:
         int ramp=fresh?0:int(fs*.08);
         if(fresh || fade!=lastFade || previous.rt!=p.rt || previous.low!=p.low || previous.high!=p.high || previous.freeze!=p.freeze)
             for(int i=0;i<count;++i) loss[i].set(lengths[i]/fs,p,(!lastFade && fade>0)?0:ramp,fade);
+        outputGain=1.f/(norm*std::sqrt(float(p.width)));
         lastFade=fade;
         depth.set(p.freeze?0.f:.35f*p.movement,ramp);
         variation.set(p.freeze?0.f:float(fs*.0015)*p.modulation,ramp);
@@ -229,16 +230,16 @@ public:
         float mod=depth.next();
         if(mod!=0) for(int i=0;i<8;i++) rotations[i].advance(f[i],f[count-1-i],mod);
         onset.advance();
-        // First 16 Hadamard rows are the observation basis. Its transpose injects HOA.
+        // First K Hadamard rows are the observation basis. Its transpose injects HOA.
         for(int i=0;i<count;i++) {
-            float u=onset.read(excitation,i,inject[i],observe[i]*(4*norm))*gate;
+            float u=onset.read(excitation,i,inject[i],observe[i]*norm)*gate;
             line[i].push(u+sign[i]*f[perm[i]]);
         }
         onset.finish();
         if(age<longest) ++age;
         mix(y);
         Frame out{};
-        for(int i=0;i<16;i++) out[i]=y[i]*(.25f/norm);
+        for(int i=0;i<std::min(count,maxChannels);i++) out[i]=y[i]*outputGain;
         return out;
     }
 };

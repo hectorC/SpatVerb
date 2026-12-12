@@ -6,7 +6,7 @@ namespace sv {
 // Store the transformed input once, shared by all lines and both banks
 // during a size change. Only feed-forward paths are staggered.
 class Excitation {
-    struct Sample {float mono; Frame hoa;};
+    struct Sample {float mono; Drive hoa;};
     std::vector<Sample> history;
     int pos=0,age=0;
 public:
@@ -15,7 +15,7 @@ public:
         clear();
     }
     void clear() {pos=age=0;}
-    void put(float mono,const Frame& hoa) {
+    void put(float mono,const Drive& hoa) {
         if(++pos==int(history.size())) pos=0;
         history[pos]={mono,hoa};
         if(age<int(history.size())) ++age;
@@ -78,7 +78,7 @@ public:
         grain.next();
     }
     float read(const Excitation& x,int i,float monoGain,float hoaGain) const {
-        auto tap=[&](int d){return x.read(d,i%16,monoGain,hoaGain);};
+        auto tap=[&](int d){return x.read(d,i,monoGain,hoaGain);};
         auto arrivals=[&](const Taps& t) {
             int a=t.smooth[i],b=t.grain[i];
             if(grain.value==0 || a==b) return tap(a);

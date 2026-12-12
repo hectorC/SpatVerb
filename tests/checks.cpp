@@ -105,7 +105,7 @@ int main(int argc,char** argv){
     materialsTest();
     testSpace();
     testRoom();
-    for(int n:{16,32,64}) for(int k:{4,16}) {
+    for(int n:{16,32,64}) for(int k:{4,9,16,25,36}) {
         Return r;r.prepare(48000);
         Settings p;
         p.lines=n;p.spatial=true;p.width=k;p.diffusion=1;
@@ -116,7 +116,7 @@ int main(int argc,char** argv){
             for(int t=0;t<6500;t++){
                 Frame src{};src[c]=t==0;
                 auto y=r.tick(0,src);
-                for(int i=0;i<16;i++){
+                for(int i=0;i<maxChannels;i++){
                     if(t<912 || i>=k) CHECK(y[i]==0);
                     power+=y[i]*y[i];
                 }
@@ -136,20 +136,21 @@ int main(int argc,char** argv){
         }
         CHECK(!r.faults.load());
     }
-    for(int c=0;c<16;c++){
-        Frame x{};x[c]=1;
+    for(int c=0;c<maxChannels;c++){
+        Drive x{};x[c]=1;
         auto y=x;transform(y);transform(y);
-        CHECK(x==y);
-        auto pulse=channelTest(12000*c+500,48000,16);
-        for(int i=0;i<16;i++) CHECK((pulse[i]!=0)==(i==c));
+        CHECK(y[c]==64);
+        y[c]=1;CHECK(x==y);
+        auto pulse=channelTest(12000*c+500,48000,maxChannels);
+        for(int i=0;i<maxChannels;i++) CHECK((pulse[i]!=0)==(i==c));
     }
     CHECK(plane(1,0,0)[3]==1 && plane(-1,0,0)[3]==-1 && plane(0,1,0)[1]==1 && plane(0,0,1)[2]==1);
-    for(auto p:{plane(1,0,0),plane(0.6f,0,0.8f),plane(0,0,1)}) for(int n=0;n<=3;n++) {
+    for(auto p:{plane(1,0,0),plane(0.6f,0,0.8f),plane(0,0,1)}) for(int n=0;n<=maxOrder;n++) {
         double power=0;
         for(int j=n*n;j<(n+1)*(n+1);j++) power+=p[j]*p[j];
         CHECK(std::abs(power-1)<1.e-5);
     }
-    for(int rate:{44100,48000,96000}) for(int width:{4,16}) for(float pre:{0.f,13.f,250.f}) {
+    for(int rate:{44100,48000,96000}) for(int width:{4,9,16,25,36}) for(float pre:{0.f,13.f,250.f}) {
         Return a,b;a.prepare(rate);b.prepare(rate);
         Settings p;p.width=width;p.preMs=pre;
         a.configure(p);p.n3d=true;b.configure(p);
@@ -157,7 +158,7 @@ int main(int argc,char** argv){
         for(int t=0;t<rate;t++){
             if(t%127==0)b.configure(p);
             auto x=a.tick(t==0),y=b.tick(t==0);
-            for(int j=0;j<16;++j) {
+            for(int j=0;j<maxChannels;++j) {
                 if(j>=width || t<onset) CHECK(x[j]==0 && y[j]==0);
                 if(j<width && t==onset) CHECK(x[j]!=0);
                 CHECK(std::abs(x[j]/scale(j,false)-y[j])<1.e-6f);

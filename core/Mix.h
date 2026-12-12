@@ -3,16 +3,25 @@
 #include <cmath>
 #include <algorithm>
 namespace sv {
-using Frame = std::array<float,16>;
-inline void transform(Frame& a) {
-    for(int step=1; step<16; step*=2)
-        for(int start=0; start<16; start+=2*step)
+inline constexpr int maxOrder=5;
+inline constexpr int channelsFor(int order) {return (order+1)*(order+1);}
+inline constexpr int maxChannels=channelsFor(maxOrder);
+inline constexpr int orderFor(int k) {return k<=4?1:k<=9?2:k<=16?3:k<=25?4:5;}
+inline constexpr int linesFor(int width,int selected) {
+    return std::max(selected,width>32?64:width>16?32:16);
+}
+using Frame=std::array<float,maxChannels>;
+using Drive=std::array<float,64>;
+// The leading N outputs equal an N-point Hadamard transform when the input
+// fits in N slots. Each bank supplies its own 1/sqrt(N) normalization.
+inline void transform(Drive& a) {
+    for(int step=1; step<64; step*=2)
+        for(int start=0; start<64; start+=2*step)
             for(int j=start; j<start+step; ++j) {
                 float x=a[j], y=a[j+step];
                 a[j]=x+y;
                 a[j+step]=x-y;
             }
-    for(auto& x:a) x*=0.25f;
 }
 struct Ramp {
     float value{}, target{}, delta{};

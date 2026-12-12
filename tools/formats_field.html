@@ -1,0 +1,12 @@
+<style>
+#field{margin-top:20px;background:#172328;border-radius:10px;padding:14px 18px}
+#signal{font-weight:600;color:#d7e9ee}
+#channels{display:grid;grid-template-columns:repeat(36,1fr);gap:3px;margin:12px 0 4px}
+#channels i{height:15px;border-radius:2px;background:#314049}
+#channels i.active{background:#93e5cd}
+@media(max-width:500px){#channels{gap:2px}}
+</style>
+<section id="field" hidden>
+<div class="line"><span id="signal"></span><small id="channelText"></small></div>
+<div id="channels" aria-hidden="true"></div>
+</section>
