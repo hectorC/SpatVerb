@@ -1,4 +1,4 @@
-param([string]$Reaper = "C:\Program Files\REAPER (x64)\reaper.exe")
+param([switch]$OnsetOnly,[string]$Reaper = "C:\Program Files\REAPER (x64)\reaper.exe")
 $ErrorActionPreference="Stop"
 $root=(Resolve-Path "$PSScriptRoot/..").Path
 Set-Location $root
@@ -33,11 +33,19 @@ function Invoke-LabReaper([string]$command) {
 Write-Output $lab
 Invoke-LabReaper "-new `"$root\tools\fixture.lua`""
 if(!(Select-String -Quiet '^done' "$lab/fixture.log")){throw "Fixture failed"}
+if($OnsetOnly){
+    foreach($name in 'third','onset','BinauralDecoder'){
+        Invoke-LabReaper "-renderproject `"$lab\$name.rpp`""
+    }
+    python tools/compare.py $lab --onset
+    if($LASTEXITCODE){throw 'Onset comparison failed'}
+    return
+}
 (Get-Content tests/legacy.rpp -Raw).Replace('OUTPUT_PATH',"$lab\legacy.wav") | Set-Content "$lab/legacy.rpp" -Encoding utf8NoBOM
 (Get-Content tests/legacy2.rpp -Raw).Replace('OUTPUT_PATH',"$lab\legacy2.wav") | Set-Content "$lab/legacy2.rpp" -Encoding utf8NoBOM
 (Get-Content tests/legacy3.rpp -Raw).Replace('OUTPUT_PATH',"$lab\legacy3.wav") | Set-Content "$lab/legacy3.rpp" -Encoding utf8NoBOM
 $fixtures='legacy','legacy2','legacy3','spatial','third','first','hoa4','hoa16','earthird','earfirst','sweep4','sweep16','BinauralDecoder'
-$fixtures+='roomSend','earlyOnly','roomInsert','wetInsert','roomFull','iemRoom','iemEarly','iemFirst','iemThird','iemSourceLeft','iemSourceRight','iemMemory','iemHard','iemSoft','iemSmall','iemLarge'
+$fixtures+='onset','roomSend','earlyOnly','roomInsert','wetInsert','roomFull','iemRoom','iemEarly','iemFirst','iemThird','iemSourceLeft','iemSourceRight','iemMemory','iemHard','iemSoft','iemSmall','iemLarge'
 $fixtures+='frontal','left','right','upper','lower','horizon','poles','brightTop','brightBase','rotate','orbitYaw','iem16','iem64','iemOrbit','iemDiffuse','sparta_ambiBIN'
 foreach($name in $fixtures){
     $file="$lab\$name.rpp"

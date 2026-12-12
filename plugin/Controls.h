@@ -60,7 +60,7 @@ class Controls final : public juce::Component {
         roomInfo.setVisible(page>=3);
         for(auto* b:{&hard,&mixed,&soft}) b->setVisible(page==5);
         note.setText(page==0?"Match ACN order, normalization and pins at both ends.":
-            page==1?"Low and high ratios scale the mid decay. Extended multiplies it by four.":
+            page==1?"Buildup spreads arrivals. Grain groups them. Modulation varies pitch.":
             page==2?"Positive angles turn left, tilt up and roll left toward the ceiling.":
             page==3?"Room Send is wet only. Insert wet below 100% adds direct sound. HOA bypasses Room.":
             page==4?"From rear to front (+X), right to left (+Y), floor to ceiling (+Z).":
@@ -74,7 +74,7 @@ public:
     }
     Controls(State& state,std::function<void()> onReset) {
         for(auto id:{"trim","wet","mute","silence","order","norm","source","hoa","memory",
-                     "rt","pre","diffuse","low","high","motion","speed","long","freeze",
+                     "rt","pre","buildup","texture","modulation","diffuse","low","high","motion","speed","long","freeze",
                      "envelopment","bias","azimuth","elevation","height","spread","colour",
                      "upper","lower","yaw","pitch","roll",
                      "roomMode","roomWet","earlyDb","earlyMute","lateDb","lateMute","roomMemory","bounces",
@@ -120,7 +120,7 @@ public:
         for(auto* b:tabs) b->setBounds(head.removeFromLeft(w).reduced(2));
         note.setBounds(r.removeFromBottom(28));
         scroll.setBounds(r);
-        constexpr int offsets[]={0,9,18,30,38,47,54};
+        constexpr int offsets[]={0,9,21,33,41,50,57};
         int begin=offsets[page],count=offsets[page+1]-begin;
         int total=count+(page>=2)+(page==5);
         int h=std::clamp(r.getHeight()/total,32,45);

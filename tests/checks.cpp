@@ -8,6 +8,7 @@ using namespace sv;
 #define CHECK(x) do { if(!(x)){std::cerr<<__LINE__<<" failed: "<<#x<<'\n';std::exit(1);} }while(0)
 #include "space.h"
 #include "room.h"
+#include "onset.h"
 void balancedTest() {
     for(int rate:{44100,48000,96000,192000}) {
         Diffuser d;
@@ -97,6 +98,7 @@ int main(int argc,char** argv){
     if(argc>1){freezeTest(600);return 0;}
     freezeTest(2);
     balancedTest();
+    testOnset();
     testSpace();
     testRoom();
     for(int n:{16,32,64}) for(int k:{4,16}) {

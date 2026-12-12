@@ -63,6 +63,10 @@ local function space(values)
   end
 end
 save("third")
+-- Midpoint maps to 130 ms for buildup. Keep normalised percentages exact.
+for i=55,57 do r.TrackFX_SetParamNormalized(t,fx,i,.5) end
+save("onset")
+for i=55,57 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
 room("roomSend",{[31]=.5})
 room("earlyOnly",{[31]=.5,[36]=1})
 room("roomInsert",{[31]=1,[32]=.5})

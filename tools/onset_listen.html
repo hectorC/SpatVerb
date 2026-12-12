@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpatVerb · 0.6 listening room</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101619;color:#edf5f4;font:16px/1.45 "Segoe UI",sans-serif}
+main{max-width:880px;margin:auto;padding:4vh 24px}header,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{color:#96e7ce;font-weight:700;font-size:13px;letter-spacing:.13em}small,p,footer{font-size:14px;color:#b4c2c9;letter-spacing:0;font-weight:400}
+h1{font-weight:600;letter-spacing:-.04em;margin:22px 0 18px;font-size:clamp(29px,4vw,38px)}
+button,select{font:inherit;color:inherit;background:#1e292f;border:1px solid #394850;cursor:pointer;padding:10px 15px;border-radius:9px}
+button:hover,select:hover{border-color:#82cbb9}button[aria-pressed=true]{background:#153a35;border-color:#91e2cb;color:#a4f5dc}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #fcca81}
+nav,#takes{display:flex;gap:10px;flex-wrap:wrap}nav button,#takes button{flex:1;font-weight:600}
+#takes button{min-width:155px;min-height:114px;text-align:left;font-size:19px}
+#takes small{display:block;font-size:14px;margin-top:5px}b{display:block;font:600 14px Consolas,monospace;color:#9cb4c0;margin-bottom:7px}
+#guide{font-size:16px;margin:15px 0 19px;min-height:2.9em}
+#play{background:#93e5cd;color:#0a2822;min-width:98px;border:0;font-weight:700}
+#play:disabled{opacity:.6}#clock{font:15px Consolas,monospace;margin-right:auto}
+label{display:flex;gap:6px;align-items:center;font-size:15px}input{accent-color:#90e2cb}
+#seek{width:100%;margin:18px 0 12px;cursor:pointer}
+.player{padding:19px 0 0;margin-top:18px;border-top:1px solid #334049}
+footer{margin-top:20px}footer button{font-size:14px}
+#note{border-top:1px solid #334049;padding:15px 0;margin-top:19px}
+@media(max-width:620px){main{padding:18px 14px}#takes button{min-width:140px;min-height:100px}nav button{min-width:40%}button,select{padding:8px}#guide{min-height:0}.line{gap:10px}}
+</style>
+<main>
+<header>SPATVERB &nbsp; / &nbsp; 0.6 PREVIEW <small>IEM BinauralDecoder · 3rd order · 48 kHz</small></header>
+<div class="line"><h1>Listen to the tail</h1><button id="blind">Start blind test</button></div>
+<nav id="tests"></nav>
+<p id="guide"></p><div id="takes"></div>
+<section class="player">
+<div class="line"><label>Source <select id="source"></select></label><small id="rt"></small><label><input type="checkbox" id="mix">Add dry signal</label><label><input type="checkbox" id="loop" checked>Loop</label></div>
+<input aria-label="Playback position" type="range" id="seek" min="0" step=".01" value="0">
+<div class="line"><button id="play" disabled>Loading…</button><span id="clock"></span><button id="reset">Restart</button><button id="tail">Jump to tail</button></div>
+</section>
+<footer><span>Space plays or pauses. Press 1–4 to switch in sync.</span><span id="hint"></span></footer>
+<p id="note">Use headphones. Each clip uses the same dry signal and matched wet RMS. The instruments are synthesized and the voice is Windows speech synthesis. The reference uses the 0.5.1 defaults with the decay shown above.</p>
+</main>
+<script>
+const clips=%CLIPS%,raw=%SOUNDS%,ctx=new AudioContext({sampleRate:48000}),$=s=>document.getElementById(s);
+const modes=[
+ ['Buildup','Try percussion. Does the sound bloom gradually after each hit, or do you hear a separate echo?',['reference','rise','slow']],
+ ['Texture','Listen to the spaces between the hits. Do the groups of reflections add character or sound like flutter?',['reference','grain','clusters']],
+ ['Modulation','Try piano and drone. Does the pitch stay steady? Listen for shimmer, roughness or a change in brightness.',['reference','drift','wide']],
+ ['Combined','Compare the three effects together with the reference and buildup alone. Try the longer drone tail.',['reference','rise','combined']]
+];
+const names={reference:['Reference','All three off'],rise:['Short rise','130 ms'],slow:['Long rise','440 ms'],grain:['Some grain','55% texture'],clusters:['Clusters','100% texture'],drift:['Subtle drift','20% modulation'],wide:['Deep drift','85% modulation'],combined:['Combined','210 ms · 32% · 18%']};
+let test=0,clip=0,selected=0,order=[],hidden=false,repeat=false,pos=0,origin=0,running=false,nodes=[],banks=[],serial=0;
+const lengthOf=()=>clips[clip][1],at=()=>running?Math.max(0,ctx.currentTime-origin)%lengthOf():pos;
+function gain(k){return +(k==='dry'?$('mix').checked:k===order[selected])}
+function choose(i){
+ if(i>=order.length)return;selected=i;
+ [...$('takes').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ nodes.forEach(([s,a,k])=>a.gain.setTargetAtTime(gain(k),ctx.currentTime,.008))
+}
+function draw(){
+ $('takes').replaceChildren();
+ order.forEach((key,i)=>{
+ const [name,desc]=hidden?['Take '+(i+1),'Listen blind']:names[key];
+ const b=document.createElement('button');
+ b.innerHTML='<b>0'+(i+1)+'</b>'+name+'<small>'+desc+'</small>';b.onclick=()=>choose(i);
+ $('takes').append(b)
+ });
+ $('blind').textContent=hidden?'Reveal takes':repeat?'New blind test':'Start blind test';
+ $('hint').textContent=hidden?'One take is repeated.':repeat?'Revealed in the order you heard.':'';
+ choose(selected)
+}
+function shuffle(){
+ order=modes[test][2].slice();repeat=hidden;
+ if(hidden){
+ order.push(order[Math.floor(Math.random()*3)]);
+ for(let j=3;j>0;j--){const k=Math.floor(Math.random()*(j+1));[order[k],order[j]]=[order[j],order[k]]}
+ }
+ selected=0;draw()
+}
+function stop(){
+ pos=at();running=false;let t=ctx.currentTime;
+ nodes.forEach(([s,a])=>{a.gain.setTargetAtTime(0,t,.004);s.stop(t+.025)});
+ nodes=[];if(!$('play').disabled)$('play').textContent='Play'
+}
+function start(){
+ if(!banks[clip])return;
+ ctx.resume();let t=ctx.currentTime+.025;
+ if(pos>=lengthOf())pos=0;origin=t-pos;running=true;
+ for(const k of [...modes[test][2],'dry']){
+ const s=ctx.createBufferSource(),a=ctx.createGain();s.buffer=banks[clip][k];s.loop=true;
+ a.gain.value=0;a.gain.setTargetAtTime(gain(k),t,.004);s.connect(a).connect(ctx.destination);
+ s.start(t,pos);nodes.push([s,a,k])
+ }
+ $('play').textContent='Pause'
+}
+function jump(v){const was=running;if(was)stop();pos=v;if(was)start()}
+function mode(i){
+ const was=running;if(was)stop();test=i;
+ [...$('tests').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ $('guide').textContent=modes[i][1];shuffle();if(was)start()
+}
+async function source(i){
+ const was=running;if(was)stop();clip=i;pos=0;let id=++serial;
+ $('seek').max=lengthOf();$('rt').textContent=clips[i][2]+' s decay';
+ $('play').disabled=true;$('play').textContent='Loading…';
+ try{
+ if(!banks[i]){
+ const decoded={};
+ await Promise.all(Object.entries(raw[i]).map(async ([k,encoded])=>{
+ const b=atob(encoded),a=new Uint8Array(b.length);
+ for(let j=0;j<b.length;j++)a[j]=b.charCodeAt(j);
+ decoded[k]=await ctx.decodeAudioData(a.buffer)
+ }));
+ banks[i]=decoded;raw[i]=null;
+ }
+ if(id!==serial)return;
+ $('play').disabled=false;$('play').textContent='Play';if(was)start()
+ }catch(e){$('play').textContent='Audio unavailable';$('hint').textContent='Open this page in Chrome or Edge.'}
+}
+$('blind').onclick=()=>{hidden=!hidden;if(hidden)shuffle();else draw()};
+$('mix').onchange=()=>choose(selected);
+$('play').onclick=()=>running?stop():start();
+$('reset').onclick=()=>jump(0);$('tail').onclick=()=>jump(clips[clip][3]);$('seek').oninput=e=>jump(+e.target.value);
+modes.forEach(([s],i)=>{let b=document.createElement('button');b.textContent=s;b.onclick=()=>mode(i);$('tests').append(b)});
+clips.forEach(([s],i)=>$('source').add(new Option(s,i)));$('source').onchange=e=>source(+e.target.value);
+document.onkeydown=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.tagName==='SELECT')return;
+ if(e.code==='Space'){e.preventDefault();$('play').click()}
+ if(/^[1-4]$/.test(e.key))choose(+e.key-1)
+};
+function frame(){
+ if(running&&ctx.currentTime-origin>=lengthOf()){
+ if($('loop').checked)origin+=lengthOf();else{stop();pos=0}}
+ const v=at();$('seek').value=v;$('clock').textContent=v.toFixed(2)+' / '+lengthOf()+'.00 s';
+ requestAnimationFrame(frame)
+}
+mode(0);source(0);frame()
+</script></html>

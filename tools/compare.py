@@ -3,7 +3,8 @@ from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 lab=Path(sys.argv[1])
-out=Path("results/v5")
+onset_only="--onset" in sys.argv[2:]
+out=Path("results/v6" if onset_only else "results/v5")
 out.mkdir(exist_ok=True,parents=True)
 log=(lab/"fixture.log").read_text()
 assert "width 16 16" in log and "EAR failed" not in log
@@ -17,12 +18,16 @@ result={}
 rooms={"roomSend":{}, "earlyOnly":{5:1},"roomInsert":{0:2,1:50},"wetInsert":{0:2},
        "roomFull":{6:80,7:3,13:75,22:80}}
 fixtures=[("third",16,0),("first",4,60),("hoa4",4,0),("hoa16",16,0),("legacy",4,60),("legacy2",16,0),("legacy3",16,0),("spatial",16,0)]
-for name,k,pre in fixtures+[(n,16,0) for n in rooms]:
+if onset_only:
+    fixtures=[("third",16,0)]
+    rooms={}
+for name,k,pre in fixtures+[("onset",16,0)]+[(n,16,0) for n in rooms]:
     y=read(name)
     hoa=name.startswith("hoa")
     (read("ids"+str(k)) if hoa else read("pulse")).astype("f").tofile(lab/"ref.in")
     args=[] if name=="legacy" else ["32",".85","1.1",".65",".15",".15",str(int(hoa)),".35"]
     if not name.startswith("legacy"): args[1:4]=["1","1.1",".42"]
+    if name=="onset": args+=["--onset","130",".5",".5"]
     if name in ("spatial","legacy3"): args+="80 80 90 30 25 -20 1 3 -9 45 30 -60".split()
     if name in rooms:
         room=[1,100,-12,0,0,0,0,2,25,12,9,5,67,50,32,50,50,32,25,25,25,25,15,45]
@@ -41,6 +46,12 @@ for name,k,pre in fixtures+[(n,16,0) for n in rooms]:
         err=np.max(abs(test[:,:k]-ids))
         result[name]["ear_sweep_error"]=float(err)
         assert err<1e-6 and not np.any(test[:,k:])
+if onset_only:
+    assert not np.array_equal(read("third"),read("onset"))
+    audio=read("BinauralDecoder")
+    assert audio.shape==(432000,2) and np.isfinite(audio).all() and np.any(audio[:,0]!=audio[:,1])
+    (out/"host.json").write_text(json.dumps(result,indent=2))
+    sys.exit(0)
 for name,skip in [("BinauralDecoder",0),("iem16",0),("iem64",0),("iemOrbit",0),("iemDiffuse",0),("sparta_ambiBIN",96000)]:
     if not (lab/(name+".wav")).exists(): continue
     assert "decoder order "+("BinauralDecoder" if name.startswith("iem") else name)+" 3rd" in log

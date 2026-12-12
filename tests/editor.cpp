@@ -22,7 +22,19 @@ int main(int argc,char** argv) {
     CHECK(!findControl<ComboBox>(*panel,"diffuser"));
     CHECK(findControl<Slider>(*panel,"diffuse")->getValue()==100);
     CHECK(std::abs(findControl<Slider>(*panel,"high")->getValue()-.42)<1.e-5);
-    CHECK(processor->getParameters().size()==55);
+    CHECK(processor->getParameters().size()==58);
+    findControl<TextButton>(*panel,"Decay")->onClick();
+    MemoryBlock onset;
+    for(auto id:{"buildup","texture","modulation"}) {
+        auto* knob=findControl<Slider>(*panel,id);
+        CHECK(knob && knob->isVisible() && knob->getValue()==0);
+        knob->setValue(37,sendNotificationSync);
+    }
+    processor->getStateInformation(onset);
+    findControl<TextButton>(*panel,"Neutral Test")->onClick();
+    for(auto id:{"buildup","texture","modulation"}) CHECK(findControl<Slider>(*panel,id)->getValue()==0);
+    processor->setStateInformation(onset.getData(),int(onset.getSize()));
+    for(auto id:{"buildup","texture","modulation"}) CHECK(findControl<Slider>(*panel,id)->getValue()==37);
     CHECK(param->getName(64)=="Network" && !param->isAutomatable());
     for(int i=0;i<3;++i) {
         panel->setSize(460+i*150,380+i*200);

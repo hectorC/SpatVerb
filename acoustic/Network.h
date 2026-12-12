@@ -2,6 +2,7 @@
 #include "spatial/Field.h"
 #include "spatial/Shape.h"
 #include "acoustic/Room.h"
+#include "acoustic/Onset.h"
 #include <numeric>
 #include <vector>
 
@@ -17,6 +18,7 @@ struct Settings {
     Space space{};
     RoomSettings room{};
     bool muteWet=false;
+    float buildupMs=0,texture=0,modulation=0;
 };
 
 struct Delay {
@@ -58,11 +60,43 @@ struct Rotation {
     }
 };
 
+// Shift only the feedback read. First arrivals keep their original timing.
+struct Drift {
+    double x=1,y=0,c=1,s=0;
+    float past=0;
+    void prepare(int i,double fs) {
+        double phase=i*2.399963229728653;
+        double step=6.283185307179586*(.131+.0097*((i*11)%31))/fs;
+        x=std::cos(phase);y=std::sin(phase);
+        c=std::cos(step);s=std::sin(step);past=0;
+    }
+    float read(const Delay& d,int age,float r,float amount) {
+        float before=past;past=r;
+        if(amount==0) return r;
+        double nx=x*c-y*s;
+        y=x*s+y*c;x=nx;
+        float offset=amount*float(.5+.5*y);
+        int n=int(offset),size=int(d.data.size());
+        float t=offset-n;
+        auto at=[&](int k) {
+            if(k<0) return before;
+            if(age<size-k) return 0.f;
+            int j=d.pos+k;
+            return d.data[j<size?j:j-size];
+        };
+        // Four-point, third-order Lagrange interpolation around [n,n+1].
+        float a=at(n-1),b=at(n),c1=at(n+1),e=at(n+2);
+        return b+t*((c1-b)+(t-1)*(.5f*(a-2*b+c1)+(t+1)*(e-3*c1+3*b-a)/6));
+    }
+};
+
 class Network {
     using Vector=std::array<float,64>;
     std::array<Delay,64> line;
     std::array<Absorption,64> loss;
     std::array<Rotation,8> rotations;
+    std::array<Drift,32> drift;
+    Onset onset;
     Vector inject{},sign{},observe{};
     std::array<int,64> perm{};
     int count=16,age=0,longest=0;
@@ -70,7 +104,7 @@ class Network {
     float a{},b{},norm{};
     Settings previous;
     bool fresh=true;
-    Ramp depth;
+    Ramp depth,variation;
     void mix(Vector& v) const {
         for(int step=1;step<count;step*=2)
             for(int start=0;start<count;start+=2*step)
@@ -123,6 +157,7 @@ public:
             observe[i]=(random()&1)?1.f:-1.f;
         }
         longest=lengths[count-1];
+        onset.prepare(fs,lengths,count);
         clear();
     }
     void clear() {
@@ -133,12 +168,15 @@ public:
             loss[i].l=loss[i].h=0;
         }
         for(auto& r:rotations) r={};
+        for(int i=0;i<count/2;i++) drift[i].prepare(i,fs);
     }
     void configure(Settings p) {
         int ramp=fresh?0:int(fs*.08);
         if(fresh || previous.rt!=p.rt || previous.low!=p.low || previous.high!=p.high || previous.freeze!=p.freeze)
             for(int i=0;i<count;++i) loss[i].set(lengths[i]/fs,p,ramp);
         depth.set(p.freeze?0.f:.35f*p.movement,ramp);
+        variation.set(p.freeze?0.f:float(fs*.0015)*p.modulation,ramp);
+        onset.configure(p.buildupMs,p.texture,fresh,p.buildupMs!=previous.buildupMs);
         if(fresh || p.rate!=previous.rate)
             for(int i=0;i<8;i++) {
                 double angle=6.283185307179586*p.rate*(.67+.093*i)/fs;
@@ -155,22 +193,26 @@ public:
         }
         return total;
     }
-    Frame tick(float mono,const Frame& hoa) {
+    Frame tick(const Excitation& excitation,float gate) {
+        float amount=variation.next();
         Vector f{},y{};
         for(int i=0;i<count;i++) {
             auto& d=line[i];
             float r=age<lengths[i]?0.f:d.data[d.pos];
             y[i]=observe[i]*r;
+            if(i%2) r=drift[i/2].read(d,age,r,amount);
             f[i]=loss[i].process(r,a,b);
         }
         mix(f);
         float mod=depth.next();
         if(mod!=0) for(int i=0;i<8;i++) rotations[i].advance(f[i],f[count-1-i],mod);
+        onset.advance();
         // First 16 Hadamard rows are the observation basis. Its transpose injects HOA.
         for(int i=0;i<count;i++) {
-            float u=inject[i]*mono+observe[i]*hoa[i%16]*(4*norm);
+            float u=onset.read(excitation,i,inject[i],observe[i]*(4*norm))*gate;
             line[i].push(u+sign[i]*f[perm[i]]);
         }
+        onset.finish();
         if(age<longest) ++age;
         mix(y);
         Frame out{};

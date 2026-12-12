@@ -65,6 +65,7 @@ public:
 class Return {
     std::array<Network,3> rooms;
     Diffuser diffuser;
+    Excitation send;
     Shape shape;
     Room room;
     Ramp dryInput,wetGate;
@@ -89,6 +90,7 @@ public:
         for(int i=0;i<3;i++) rooms[i].prepare(rate,16<<i);
         std::copy_n(rooms[0].lengths.begin(),16,lengths.begin());
         diffuser.prepare(rate);
+        send.prepare(rate);
         shape.prepare(rate);
         room.prepare(rate);
         reflections.resize(lengths[0]);
@@ -97,6 +99,7 @@ public:
     void clear() {
         for(auto& room:rooms) room.clear();
         diffuser.clear();
+        send.clear();
         shape.clear();
         room.clear();
         index=filled=cross=hoaHistory=0;
@@ -159,9 +162,10 @@ public:
         }
         if(++index==int(reflections.size())) index=0;
         transform(excitation);
-        auto y=rooms[active].tick(u[0]*gate,excitation);
+        send.put(u[0],excitation);
+        auto y=rooms[active].tick(send,gate);
         if(cross) {
-            auto next=rooms[other].tick(u[0]*gate,excitation);
+            auto next=rooms[other].tick(send,gate);
             float k=1-float(cross)/crossLength;
             for(int i=0;i<16;i++) y[i]+=(next[i]-y[i])*k;
             if(!--cross) active=other;
