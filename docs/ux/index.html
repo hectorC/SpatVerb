@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpatVerb · Workspace study</title>
+<link rel="stylesheet" href="wireframe.css">
+</head>
+<body>
+<header class="review">
+  <span><strong>0.10</strong> &nbsp; INTERACTIVE WIREFRAME &nbsp; / &nbsp; NO AUDIO</span>
+  <div><label>Load example <select id="example">
+    <option value="">Choose…</option>
+    <option value="defaults">v0.9 defaults</option><option value="dialogue">Dialogue room</option>
+    <option value="orbit">Ambisonic field</option><option value="hybrid">Rising room</option>
+  </select></label><button data-panel="index">Find a control</button></div>
+</header>
+<main>
+  <div class="top flex">
+    <h1><svg width="29" height="26" viewBox="0 0 29 26" aria-hidden="true"><path d="M2 9v8M8 4v18M14 1v24M20 5v16M26 10v6" stroke="currentColor" stroke-width="3"/></svg>SpatVerb</h1>
+    <div class="toolbar"><button data-panel="presets">Presets</button><button id="undo">Undo</button>
+      <div class="switch" aria-label="Sound comparison"><button data-bank="A">A</button><button data-bank="B">B</button></div>
+      <button id="copy" title="Copy current sound settings to the other comparison slot">A → B</button>
+    </div>
+  </div>
+  <section id="route" aria-label="Signal path"></section>
+  <section id="components" aria-label="Sound components"></section>
+  <div class="navigation flex">
+    <div class="switch workspace" aria-label="Workspace">
+      <button data-view="Acoustic">Acoustic</button><button data-view="Creative">Creative</button>
+    </div>
+    <button data-panel="mods" id="mods"></button>
+  </div>
+  <nav id="tabs" aria-label="Workspace sections"></nav>
+  <div id="notice" role="alert"></div>
+  <div class="desk">
+    <section id="edit" aria-label="Controls"></section>
+    <aside id="insight" aria-label="Settings preview"></aside>
+  </div>
+  <footer>
+    <div class="bottom" id="bottom"></div>
+    <div class="flex status"><span id="feedback" role="status"></span><span class="meters">In — &nbsp; Out — &nbsp; Faults —</span></div>
+  </footer>
+</main>
+<div class="below">
+  <span>Try <b>Room Simulation</b> and open <b>Position</b>. Switch back to <b>Diffuse Field</b> to return to Decay.</span>
+  <button data-panel="guide">Review guide</button>
+</div>
+<dialog id="dialog" aria-labelledby="panelTitle">
+  <div class="flex dialoghead"><h2 id="panelTitle"></h2><button id="close">Close</button></div>
+  <div id="detail"></div>
+  <div id="panelFeedback" role="status" hidden></div>
+</dialog>
+<script src="parameters.js"></script><script src="model.js"></script><script src="wireframe.js"></script>
+</body>
+</html>

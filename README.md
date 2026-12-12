@@ -1,5 +1,9 @@
 # SpatVerb 0.9.0 · Windows preview
 
+**0.10 design review** · [Try the Acoustic and Creative wireframes](docs/ux/index.html) · [Workspace architecture](docs/ux/README.md) · [Parameter inventory](docs/ux/inventory.md)
+
+The offline wireframes share one set of controls and have no audio connection. The following links are for the working 0.9 plugin.
+
 [Headphone comparison](results/v9/listen.html) · [Formats and tests](docs/formats.md) · [Return controls](results/v9/formats.png) · [ACN pin map](results/v9/channels.csv)
 
 **Return → Output order** now supports orders 1–5 for mono, stereo and matching Ambisonic input. Third order remains the default. Select **Stereo pair** under **Input** to preserve both sides of a stereo send. The output is Ambisonic and needs a matching decoder.
