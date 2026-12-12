@@ -47,36 +47,62 @@ class Controls final : public juce::Component {
     juce::Component body;
     juce::Viewport scroll;
     juce::TextButton mix{"Return"},tail{"Decay"},space{"Space"},reset{"Reset space"};
+    juce::TextButton room{"Room"},positions{"Positions"},surfaces{"Surfaces"};
+    juce::TextButton hard{"Reflective"},mixed{"Mixed"},soft{"Absorbent"};
+    juce::TextButton* tabs[6]{&mix,&tail,&space,&room,&positions,&surfaces};
     juce::Label note;
+    juce::Label roomInfo;
     int page=0;
     void select(int next) {
         page=next;
-        mix.setToggleState(page==0,juce::dontSendNotification);
-        tail.setToggleState(page==1,juce::dontSendNotification);
-        space.setToggleState(page==2,juce::dontSendNotification);
-        reset.setEnabled(page==2);
+        for(int i=0;i<6;i++) tabs[i]->setToggleState(page==i,juce::dontSendNotification);
+        reset.setVisible(page==2);
+        roomInfo.setVisible(page>=3);
+        for(auto* b:{&hard,&mixed,&soft}) b->setVisible(page==5);
         note.setText(page==0?"Match ACN order, normalization and pins at both ends.":
             page==1?"Low and high ratios scale the mid decay. Extended multiplies it by four.":
-            "Positive angles turn left, tilt up and roll left toward the ceiling.",juce::dontSendNotification);
+            page==2?"Positive angles turn left, tilt up and roll left toward the ceiling.":
+            page==3?"Room Send is wet only. Insert wet below 100% adds direct sound. HOA bypasses Room.":
+            page==4?"From rear to front (+X), right to left (+Y), floor to ceiling (+Z).":
+            "100% absorption removes that surface. These controls affect early reflections only.",juce::dontSendNotification);
         scroll.setViewPosition(0,0);
         resized();
     }
 public:
+    void setRoomInfo(const juce::String& text) {
+        roomInfo.setText(text,juce::dontSendNotification);
+    }
     Controls(State& state,std::function<void()> onReset) {
         for(auto id:{"trim","wet","mute","silence","order","norm","source","hoa","memory",
                      "rt","pre","diffuse","low","high","motion","speed","long","freeze",
                      "envelopment","bias","azimuth","elevation","height","spread","colour",
-                     "upper","lower","yaw","pitch","roll"}) {
+                     "upper","lower","yaw","pitch","roll",
+                     "roomMode","roomWet","earlyDb","earlyMute","lateDb","lateMute","roomMemory","bounces",
+                     "length","width","heightM","sx","sy","sz","lx","ly","lz",
+                     "rearWall","frontWall","rightWall","leftWall","floorWall","ceilingWall","wallHF"}) {
             auto* row=rows.add(new Row(state,id));
             body.addChildComponent(row);
         }
-        for(auto* button:{&mix,&tail,&space,&reset}) {
+        for(auto* button:tabs) {
             button->setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xff22695c));
             addAndMakeVisible(button);
         }
-        mix.onClick=[this]{select(0);};
-        tail.onClick=[this]{select(1);};
-        space.onClick=[this]{select(2);};
+        for(int i=0;i<6;i++) tabs[i]->onClick=[this,i]{select(i);};
+        body.addChildComponent(reset);
+        body.addChildComponent(roomInfo);
+        roomInfo.setColour(juce::Label::textColourId,juce::Colour(0xffa1e9d8));
+        roomInfo.setFont(juce::Font(juce::FontOptions(14.f)));
+        for(auto* b:{&hard,&mixed,&soft}) {
+            body.addChildComponent(b);
+            b->onClick=[this,b,&state]{
+                for(auto id:{"rearWall","frontWall","rightWall","leftWall","floorWall","ceilingWall","wallHF"}) {
+                    auto* p=state.getParameter(id);
+                    p->beginChangeGesture();
+                    p->setValueNotifyingHost(b==&mixed?p->getDefaultValue():b==&hard?.08f:.8f);
+                    p->endChangeGesture();
+                }
+            };
+        }
         reset.onClick=std::move(onReset);
         note.setColour(juce::Label::textColourId,juce::Colour(0xffafc7d1));
         note.setFont(juce::Font(juce::FontOptions(13.f)));
@@ -90,13 +116,21 @@ public:
         auto r=getLocalBounds();
         if(r.isEmpty()) return;
         auto head=r.removeFromTop(32);
-        int w=head.getWidth()/4;
-        for(auto* b:{&mix,&tail,&space,&reset}) b->setBounds(head.removeFromLeft(w).reduced(2));
+        int w=head.getWidth()/6;
+        for(auto* b:tabs) b->setBounds(head.removeFromLeft(w).reduced(2));
         note.setBounds(r.removeFromBottom(28));
         scroll.setBounds(r);
-        int begin=page*9,count=page==2?12:9;
-        int h=std::clamp(r.getHeight()/count,34,45);
-        body.setSize(std::max(0,r.getWidth()-scroll.getScrollBarThickness()),h*count);
+        constexpr int offsets[]={0,9,18,30,38,47,54};
+        int begin=offsets[page],count=offsets[page+1]-begin;
+        int total=count+(page>=2)+(page==5);
+        int h=std::clamp(r.getHeight()/total,32,45);
+        body.setSize(std::max(0,r.getWidth()-scroll.getScrollBarThickness()),h*total);
+        auto area=body.getLocalBounds();
+        if(page>=3) roomInfo.setBounds(area.removeFromBottom(h));
+        auto bottom=area.removeFromBottom(h);
+        reset.setBounds(bottom.reduced(2));
+        int bw=bottom.getWidth()/3;
+        for(auto* b:{&hard,&mixed,&soft}) b->setBounds(bottom.removeFromLeft(bw).reduced(2));
         for(int i=0;i<rows.size();i++) {
             bool visible=i>=begin && i<begin+count;
             rows[i]->setVisible(visible);

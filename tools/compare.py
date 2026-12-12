@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 lab=Path(sys.argv[1])
-out=Path("results/v3")
+out=Path("results/v4")
 out.mkdir(exist_ok=True,parents=True)
 log=(lab/"fixture.log").read_text()
 assert "width 16 16" in log and "EAR failed" not in log
@@ -14,12 +14,19 @@ def read(name):
     assert rate==48000
     return y/2**31 if y.dtype==np.int32 else y
 result={}
-for name,k,pre in [("third",16,0),("first",4,60),("hoa4",4,0),("hoa16",16,0),("legacy",4,60),("legacy2",16,0),("spatial",16,0)]:
+rooms={"roomSend":{}, "earlyOnly":{5:1},"roomInsert":{0:2,1:50},"wetInsert":{0:2},
+       "roomFull":{6:80,7:3,13:75,22:80}}
+fixtures=[("third",16,0),("first",4,60),("hoa4",4,0),("hoa16",16,0),("legacy",4,60),("legacy2",16,0),("legacy3",16,0),("spatial",16,0)]
+for name,k,pre in fixtures+[(n,16,0) for n in rooms]:
     y=read(name)
     hoa=name.startswith("hoa")
     (read("ids"+str(k)) if hoa else read("pulse")).astype("f").tofile(lab/"ref.in")
     args=[] if name=="legacy" else ["32",".85","1.1",".65",".15",".15",str(int(hoa)),".35"]
-    if name=="spatial": args+="80 80 90 30 25 -20 1 3 -9 45 30 -60".split()
+    if name in ("spatial","legacy3"): args+="80 80 90 30 25 -20 1 3 -9 45 30 -60".split()
+    if name in rooms:
+        room=[1,100,-12,0,0,0,0,2,25,12,9,5,67,50,32,50,50,32,25,25,25,25,15,45]
+        for idx,val in rooms[name].items(): room[idx]=val
+        args+="100 0 0 0 0 0 0 0 0 0 0 0".split()+list(map(str,room))
     subprocess.run(["build/win/Release/probe.exe",lab/"ref.in",lab/"ref.out","48000","1.8",str(pre),"-12",str(k),"127",*args],check=True)
     ref=np.fromfile(lab/"ref.out","f").reshape(-1,k)[:len(y)]
     diff=np.max(abs(ref-y[:,:k]))
@@ -49,7 +56,18 @@ for name,skip in [("BinauralDecoder",0),("iem16",0),("iem64",0),("iemOrbit",0),(
     for label,data in [("wet",wet),("mix",mix)]:
         wavfile.write(out/(name+"-"+label+".wav"),48000,data.astype("f"))
 assert np.array_equal(read("legacy2"),read("third"))
+assert np.array_equal(read("legacy3"),read("spatial"))
+assert np.array_equal(read("wetInsert"),read("roomSend"))
+assert result["roomInsert"]["first_sample"]==0
+assert result["roomSend"]["first_sample"]==result["earlyOnly"]["first_sample"]>0
 if "BinauralDecoder" in result:
+    for name in "iemRoom iemEarly iemFirst iemThird iemSourceLeft iemSourceRight iemMemory iemHard iemSoft iemSmall iemLarge".split():
+        y=read(name)
+        assert y.shape==(432000,2) and np.isfinite(y).all() and np.any(y)
+        rms=np.sqrt(np.mean(y*y,axis=0))
+        result[name]={"L_minus_R_dB":float(20*np.log10(rms[0]/rms[1])),"rms":float(np.sqrt(np.mean(y*y)))}
+        wavfile.write(out/(name+".wav"),48000,y.astype("f"))
+    assert result["iemSourceLeft"]["L_minus_R_dB"]>0 and result["iemSourceRight"]["L_minus_R_dB"]<0
     for name in "frontal left right upper lower horizon poles brightTop brightBase rotate orbitYaw".split():
         y=read(name)
         assert y.shape==(432000,2) and np.isfinite(y).all() and np.any(y)

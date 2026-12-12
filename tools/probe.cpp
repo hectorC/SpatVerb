@@ -7,7 +7,7 @@
 #include <stdexcept>
 using namespace sv;
 using Clock=std::chrono::steady_clock;
-void bench(bool quality=false,bool spatial=false) {
+void bench(bool quality=false,bool spatial=false,bool room=false) {
     Settings settings;
     if(quality) std::cout<<"lines,input,";
     std::cout<<"rate,block,instances,p99_ms,worst_ms,checksum\n";
@@ -17,6 +17,12 @@ void bench(bool quality=false,bool spatial=false) {
         settings.spatial=mode%2; settings.diffusion=.85f; settings.low=1.1f;
         settings.high=.65f; settings.movement=.15f;
         if(spatial) settings.space={80,80,90,30,25,-20,true,3,-9,45,30,-60};
+        if(room) {
+            settings.spatial=false;
+            settings.room.mode=1;
+            settings.room.memory=100;
+            settings.room.geometry.order=mode%2?3:1;
+        }
     }
     for(int rate:{44100,48000,96000}) for(int block:{0,32,64,127,128,257,512,1024,2048})
     for(int instances:{1,4,8}) {
@@ -36,16 +42,17 @@ void bench(bool quality=false,bool spatial=false) {
             if(n>=0) times.push_back(ms);
         }
         std::sort(times.begin(),times.end());
-        if(quality) std::cout<<settings.lines<<','<<(settings.spatial?"HOA":"mono")<<',';
+        if(quality) std::cout<<settings.lines<<','<<(room?(mode%2?"room3":"room1"):settings.spatial?"HOA":"mono")<<',';
         std::cout<<rate<<','<<block<<','<<instances<<','<<times[runs*99/100-1]<<','<<times.back()<<','<<checksum<<'\n';
     }
     }
 }
 int main(int argc,char** argv) try {
+    if(argc==2 && std::string(argv[1])=="room-profile") {bench(true,true,true);return 0;}
     if(argc==2 && std::string(argv[1])=="space-profile") {bench(true,true);return 0;}
     if(argc==2 && std::string(argv[1])=="profile") {bench(true);return 0;}
     if(argc==2 && std::string(argv[1])=="bench") {bench();return 0;}
-    if(argc!=9 && argc!=17 && argc!=29) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll]] | bench");
+    if(argc!=9 && argc!=17 && argc!=29 && argc!=53) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll [24 room parameters]]] | bench");
     std::ifstream in(argv[1],std::ios::binary);
     int rate=std::stoi(argv[3]),block=std::stoi(argv[8]);
     Settings s;
@@ -55,7 +62,7 @@ int main(int argc,char** argv) try {
         s.low=std::stof(argv[11]);s.high=std::stof(argv[12]);s.movement=std::stof(argv[13]);
         s.rate=std::stof(argv[14]);s.spatial=std::stoi(argv[15])!=0;s.memory=std::stof(argv[16]);
     }
-    if(argc==29) {
+    if(argc>=29) {
         auto arg=[&](int i,float lo,float hi) {
             float v=std::stof(argv[i]);
             if(!(v>=lo && v<=hi)) throw std::runtime_error("Invalid spatial setting");
@@ -63,6 +70,20 @@ int main(int argc,char** argv) try {
         };
         s.space={arg(17,0,100),arg(18,0,100),arg(19,-180,180),arg(20,-90,90),arg(21,-100,100),arg(22,-100,100),
             arg(23,0,1)>.5f,arg(24,-12,6),arg(25,-12,6),arg(26,-180,180),arg(27,-180,180),arg(28,-180,180)};
+        if(argc==53) {
+            auto& p=s.room;
+            p.mode=int(arg(29,0,2));p.wet=arg(30,0,100);
+            p.earlyDb=arg(31,-60,6);p.muteEarly=arg(32,0,1)>.5f;
+            p.lateDb=arg(33,-60,6);p.muteLate=arg(34,0,1)>.5f;
+            p.memory=arg(35,0,100);
+            auto& g=p.geometry;
+            g.order=int(arg(36,1,3));g.damping=arg(37,0,100);
+            for(int j=0;j<3;j++) {
+                g.dimensions[j]=arg(38+j,2,100);
+                g.source[j]=arg(41+j,0,100);g.listener[j]=arg(44+j,0,100);
+            }
+            for(int j=0;j<6;j++) g.absorption[j]=arg(47+j,0,100);
+        }
     }
     if(!in || rate<8000 || rate>384000 || block<1 || block>65536 ||
        !(s.rt>=.15f && s.rt<=80 && s.preMs>=0 && s.preMs<=250 && s.wetDb>=-60 && s.wetDb<=12)

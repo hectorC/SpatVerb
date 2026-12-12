@@ -48,11 +48,31 @@ int main(int argc,char** argv) {
     processor->setStateInformation(saved.getData(),int(saved.getSize()));
     CHECK(yaw->getValue()==90);
     reset->onClick();
+    auto* room=findControl<TextButton>(*panel,"Room");
+    auto* mode=findControl<ComboBox>(*panel,"roomMode");
+    CHECK(room && mode);
+    room->onClick();
+    CHECK(mode->getSelectedItemIndex()==0);
+    mode->setSelectedItemIndex(1,sendNotificationSync);
+    auto* walls=findControl<TextButton>(*panel,"Surfaces");
+    auto* soft=findControl<TextButton>(*panel,"Absorbent");
+    CHECK(walls && soft);
+    walls->onClick();
+    soft->onClick();
+    CHECK(findControl<Slider>(*panel,"ceilingWall")->getValue()==80);
+    processor->getStateInformation(saved);
+    mode->setSelectedItemIndex(0,sendNotificationSync);
+    processor->setStateInformation(saved.getData(),int(saved.getSize()));
+    CHECK(mode->getSelectedItemIndex()==1);
+    room->onClick();
     for(auto* param:processor->getParameters()) {
         auto id=dynamic_cast<RangedAudioParameter*>(param)->paramID;
         if(id!="size") CHECK(findControl<Component>(*panel,id));
     }
     if(argc==2) {
+        panel.reset();
+        panel.reset(processor->createEditor());
+        findControl<TextButton>(*panel,"Room")->onClick();
         auto image=panel->createComponentSnapshot(panel->getLocalBounds());
         auto file=File::getCurrentWorkingDirectory().getChildFile(argv[1]);
         FileOutputStream stream(file);

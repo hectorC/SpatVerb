@@ -1,15 +1,16 @@
 """Build a self-contained local listening room from the isolated REAPER renders."""
-import base64,io,json
+import base64,io,json,sys
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
 
 out=Path("results/v3")
+renders=Path(sys.argv[1]) if len(sys.argv)>1 else out
 field=json.loads((out/"field.json").read_text())["16"]
 clips={}
 for key in list(field)+["iemOrbit","orbitYaw"]:
     tag="BinauralDecoder" if key=="neutral" else key
-    rate,y=wavfile.read(out/(tag+"-wet.wav"))
+    rate,y=wavfile.read(renders/(tag+"-wet.wav"))
     assert rate==48000 and y.shape==(432000,2) and np.max(abs(y))<.95
     assert abs(np.sqrt(np.mean(y*y))-.006)<1.e-6
     stream=io.BytesIO()

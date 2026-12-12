@@ -1,5 +1,7 @@
 # First audition and routing
 
+This walkthrough uses Shared return. For a mono source with its own position, see the [room model guide](room.md). Use Room Send if EAR Object already carries the direct signal.
+
 Start with monitoring low. The raw multichannel WAVs in results are ACN/SN3D. Never audition them directly on speakers or headphones. Use the decoded binaural files in [the listening page](../results/v3/listen.html). For field shaping see the [Space guide](space.md).
 
 ## Blank REAPER project

@@ -43,6 +43,32 @@ class Processor final : public AudioProcessor {
         number("yaw","Wet yaw (deg)",-180,180,0,0);
         number("pitch","Wet pitch (deg)",-180,180,0,0);
         number("roll","Wet roll (deg)",-180,180,0,0);
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"roomMode",4},"Room mode",
+            StringArray{"Shared return","Room Send","Room Insert"},0,AudioParameterChoiceAttributes{}.withAutomatable(false)));
+        number("roomWet","Insert wet (%)",0,100,100,50);
+        number("earlyDb","Early gain (dB)",-60,6,-12,-12);
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"earlyMute",4},"Mute early",false));
+        number("lateDb","Late gain (dB)",-60,6,0,-12);
+        list.add(std::make_unique<AudioParameterBool>(ParameterID{"lateMute",4},"Mute late",false));
+        number("roomMemory","Directional memory (%)",0,100,0,50);
+        list.add(std::make_unique<AudioParameterChoice>(ParameterID{"bounces",4},"Reflections",
+            StringArray{"First order (6)","Up to second (24)","Up to third (62)"},1));
+        number("wallHF","High loss per hit (%)",0,100,25,50);
+        number("length","Length X (m)",2,100,12,15);
+        number("width","Width Y (m)",2,100,9,15);
+        number("heightM","Height Z (m)",2,100,5,8);
+        number("sx","Source X (%)",0,100,67,50);
+        number("sy","Source Y (%)",0,100,50,50);
+        number("sz","Source Z (%)",0,100,32,50);
+        number("lx","Listener X (%)",0,100,50,50);
+        number("ly","Listener Y (%)",0,100,50,50);
+        number("lz","Listener Z (%)",0,100,32,50);
+        number("rearWall","Rear absorption (%)",0,100,25,50);
+        number("frontWall","Front absorption (%)",0,100,25,50);
+        number("rightWall","Right absorption (%)",0,100,25,50);
+        number("leftWall","Left absorption (%)",0,100,25,50);
+        number("floorWall","Floor absorption (%)",0,100,15,50);
+        number("ceilingWall","Ceiling absorption (%)",0,100,45,50);
         return list;
     }
     State state{*this,nullptr,"SpatVerb",layout()};
@@ -54,6 +80,18 @@ class Processor final : public AudioProcessor {
         *low=raw("low"), *high=raw("high"), *motion=raw("motion"), *speed=raw("speed"),
         *size=raw("size"), *extended=raw("long"), *freeze=raw("freeze");
     float decay() const {return rt->load()*(extended->load()>.5f?4.f:1.f);}
+    std::atomic<float> *mode=raw("roomMode"),*roomWet=raw("roomWet"),*earlyDb=raw("earlyDb"),
+        *earlyMute=raw("earlyMute"),*lateDb=raw("lateDb"),*lateMute=raw("lateMute"),
+        *directional=raw("roomMemory"),*bounces=raw("bounces"),*wallHF=raw("wallHF"),
+        *length=raw("length"),*width=raw("width"),*heightM=raw("heightM"),
+        *sx=raw("sx"),*sy=raw("sy"),*sz=raw("sz"),*lx=raw("lx"),*ly=raw("ly"),*lz=raw("lz"),
+        *rearWall=raw("rearWall"),*frontWall=raw("frontWall"),*rightWall=raw("rightWall"),
+        *leftWall=raw("leftWall"),*floorWall=raw("floorWall"),*ceilingWall=raw("ceilingWall");
+    sv::RoomSettings roomSettings() const {
+        return {int(mode->load()),{{*length,*width,*heightM},{*sx,*sy,*sz},{*lx,*ly,*lz},
+            {*rearWall,*frontWall,*rightWall,*leftWall,*floorWall,*ceilingWall},
+            1+int(bounces->load()),*wallHF},*earlyDb,*lateDb,*directional,*roomWet,*earlyMute>.5f,*lateMute>.5f};
+    }
     std::atomic<float> *envelopment=raw("envelopment"),*bias=raw("bias"),
         *azimuth=raw("azimuth"),*elevation=raw("elevation"),*height=raw("height"),
         *spread=raw("spread"),*colour=raw("colour"),*upper=raw("upper"),
@@ -62,6 +100,22 @@ class Processor final : public AudioProcessor {
     bool start=true;
 public:
     State& parameters() {return state;}
+    String roomInfo() const {
+        if(*hoa>.5f) return "Room is inactive with Ambisonic input.";
+        if(*mode<.5f) return "Choose Room Send or Room Insert to hear these settings.";
+        auto p=roomSettings();
+        if(p.muteEarly) return "Early reflections and directional memory muted.";
+        sv::ImageSet images;
+        double fs=getSampleRate()>0?getSampleRate():48000.;
+        images.build(p.geometry,fs);
+        double first=fs*2;
+        for(int i=0;i<images.count;i++) {
+            auto& path=images.paths[i];
+            first=std::min(first,double(path.delay)+path.fraction);
+        }
+        return String(images.directMetres,2)+" m apart    /    "+String(images.count)+" reflections"
+            +(images.count?"    /    first at "+String(1000*first/fs,2)+" ms":String());
+    }
     void resetSpace() {
         for(int i=19;i<31;i++) {
             auto* p=getParameters()[i];
@@ -89,7 +143,10 @@ public:
     void reset() override {engine.clear();pulse=-1;command=0;start=true;}
     void releaseResources() override {}
     String status() const {
-        return String("SpatVerb   /   WET ONLY   /   ")+(*hoa>.5f?"HOA":"Mono")
+        String path=*hoa>.5f?(*mode>.5f?"HOA  /  ROOM DISABLED":"HOA"):
+            *mode>1.5f?"ROOM INSERT":*mode>.5f?"ROOM SEND":"SHARED";
+        bool dry=*hoa<.5f && *mode>1.5f && *roomWet<100;
+        return String("SpatVerb   /   ")+path+(dry?"   /   DIRECT ON":"   /   WET ONLY")
             +"   /   "+(*freeze>.5f?String("FROZEN"):String(decay(),2)+" s")
             +(*hoa>.5f && getTotalNumInputChannels()==1?"   INPUT NEEDS HOA BUS":"");
     }
@@ -125,7 +182,8 @@ public:
         engine.configure({decay(),*pre,*trim,*wet,*mute>0.5f,*norm>0.5f,active,
             *diffuse*.01f,*low,*high,*motion*.01f,*speed,*freeze>.5f,spatial,*memory*.01f,
             16<<std::clamp(int(size->load()),0,2),
-            {*envelopment,*bias,*azimuth,*elevation,*height,*spread,*colour>.5f,*upper,*lower,*yaw,*pitch,*roll}});
+            {*envelopment,*bias,*azimuth,*elevation,*height,*spread,*colour>.5f,*upper,*lower,*yaw,*pitch,*roll},
+            roomSettings(),*silence>.5f});
         int ramp=start?0:rate/50;
         gate.set(*silence>0.5f?0.f:1.f,ramp);
         fold.set(*source>0.5f && getTotalNumInputChannels()>1?0.5f:0.f,ramp);
@@ -141,9 +199,11 @@ public:
                 if(spatial) a=std::max(a,std::abs(src[j]));
             }
             if(!spatial) a=std::max(a,std::abs(x));
-            auto y=pulse<0?engine.tick(x,src):sv::channelTest(pulse,rate,active);
+            bool test=pulse>=0;
+            auto y=test?sv::channelTest(pulse,rate,active):engine.tick(x,src);
             if(pulse>=0 && ++pulse>=active*(rate/4)) pulse=-1;
             float g=gate.next();
+            if(!test) g=1;
             for(int c=0;c<n;++c) {
                 p[c][i]=y[c]*g;
                 b=std::max(b,std::abs(p[c][i]));
@@ -154,7 +214,7 @@ public:
     }
     void getStateInformation(MemoryBlock& dest) override {
         auto v=state.copyState();
-        v.setProperty("schema",3,nullptr);
+        v.setProperty("schema",4,nullptr);
         v.setProperty("seed",String(sv::Return::seed),nullptr);
         v.setProperty("network","fdn-v2",nullptr);
         copyXmlToBinary(*v.createXml(),dest);
@@ -163,7 +223,7 @@ public:
         auto xml=getXmlFromBinary(data,size);
         if(!xml || !xml->hasTagName("SpatVerb") || xml->getStringAttribute("seed")!=String(sv::Return::seed)) return;
         int schema=xml->getIntAttribute("schema");
-        if(schema<1 || schema>3 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
+        if(schema<1 || schema>4 || xml->getStringAttribute("network")!=(schema==1?"static16-v1":"fdn-v2")) return;
         auto v=ValueTree::fromXml(*xml);
         if(schema==1) {
             if(v.getNumChildren()!=9) return;
@@ -176,6 +236,14 @@ public:
         if(schema<3) {
             if(v.getNumChildren()!=19) return;
             for(int i=19;i<31;i++) {
+                auto* param=static_cast<RangedAudioParameter*>(getParameters()[i]);
+                v.appendChild(ValueTree("PARAM",{{"id",param->paramID},
+                    {"value",param->convertFrom0to1(param->getDefaultValue())}}),nullptr);
+            }
+        }
+        if(schema<4) {
+            if(v.getNumChildren()!=31) return;
+            for(int i=31;i<55;i++) {
                 auto* param=static_cast<RangedAudioParameter*>(getParameters()[i]);
                 v.appendChild(ValueTree("PARAM",{{"id",param->paramID},
                     {"value",param->convertFrom0to1(param->getDefaultValue())}}),nullptr);
@@ -199,7 +267,7 @@ public:
     bool producesMidi()const override{return false;}
     double getTailLengthSeconds()const override{
         if(*freeze>.5f) return std::numeric_limits<double>::infinity();
-        return .5+1.6*std::min(80.f,decay()*std::max({1.f,low->load(),high->load()}));
+        return std::max(*mode>.5f?1.3:0.,.5+1.6*std::min(80.f,decay()*std::max({1.f,low->load(),high->load()})));
     }
     int getNumPrograms()override{return 1;}
     int getCurrentProgram()override{return 0;}
@@ -220,13 +288,14 @@ class Panel final:public AudioProcessorEditor,private Timer {
     TextButton neutral{"Neutral Test"},hall{"Surround Hall"},field{"Suspended Field"};
     void timerCallback()override{
         title.setText(proc.status(),dontSendNotification);
+        controls.setRoomInfo(proc.roomInfo());
         auto db=[](float v){return Decibels::toString(Decibels::gainToDecibels(v),1);};
-        meters.setText("In "+db(proc.inPeak.exchange(0))+"    Wet "+db(proc.outPeak.exchange(0))
+        meters.setText("In "+db(proc.inPeak.exchange(0))+"    Out "+db(proc.outPeak.exchange(0))
             +"    Faults "+String(proc.engine.faults.load()),dontSendNotification);
     }
 public:
     Panel(Processor& p):AudioProcessorEditor(p),proc(p),controls(p.parameters(),[this]{proc.resetSpace();}){
-        title.setText(proc.status(),dontSendNotification);
+        timerCallback();
         title.setColour(Label::textColourId,Colours::aquamarine);
         addAndMakeVisible(title);addAndMakeVisible(controls);addAndMakeVisible(meters);
         network.addItemList({"16 lines","32 lines","64 lines"},1);

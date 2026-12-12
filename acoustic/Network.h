@@ -1,6 +1,7 @@
 #pragma once
 #include "spatial/Field.h"
 #include "spatial/Shape.h"
+#include "acoustic/Room.h"
 #include <numeric>
 #include <vector>
 
@@ -14,6 +15,8 @@ struct Settings {
     float memory=.35f;
     int lines=16;
     Space space{};
+    RoomSettings room{};
+    bool muteWet=false;
 };
 
 struct Delay {

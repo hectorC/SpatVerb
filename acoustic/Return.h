@@ -72,6 +72,8 @@ class Return {
     std::array<Network,3> rooms;
     Diffuser diffuser;
     Shape shape;
+    Room room;
+    Ramp dryInput,wetGate;
     std::vector<Frame> reflections;
     std::array<Ramp,16> level,encode;
     Ramp input,wet,density,spatial,memory,injection;
@@ -94,6 +96,7 @@ public:
         std::copy_n(rooms[0].lengths.begin(),16,lengths.begin());
         diffuser.prepare(rate);
         shape.prepare(rate);
+        room.prepare(rate);
         reflections.resize(lengths[0]);
         clear();
     }
@@ -101,6 +104,7 @@ public:
         for(auto& room:rooms) room.clear();
         diffuser.clear();
         shape.clear();
+        room.clear();
         index=filled=cross=hoaHistory=0;
         fresh=true;
     }
@@ -108,6 +112,9 @@ public:
     const auto& delays() const {return rooms[active].lengths;}
     void configure(Settings p) {
         shape.configure(p.space,p.width);
+        room.configure(p.room,p.spatial);
+        dryInput.set(p.mute?0.f:gain(p.inputDb),fresh?0:int(fs*.015));
+        wetGate.set(p.muteWet?0.f:1.f,fresh?0:int(fs*.02));
         int slow=fresh?0:int(fs*.08),fast=fresh?0:int(fs*.015);
         int target=p.lines==64?2:p.lines==32?1:0;
         if(fresh) active=target;
@@ -136,7 +143,8 @@ public:
     Frame tick(float x,const Frame& channels={}) {
         float in=input.next(), blend=spatial.next(),gate=injection.next();
         Diffuser::Send src{};
-        src[0]=safe(x)*in*(1-blend);
+        x=safe(x);
+        src[0]=x*in*(1-blend);
         for(int j=0;j<16;j++) src[1+j]=safe(channels[j])*in*blend*encode[j].next();
         diffuser.put(src);
         if(!fade && lag!=desired) {pending=desired; fade=duration;}
@@ -169,10 +177,13 @@ public:
             if(!--cross) active=other;
         }
         for(int i=0;i<16;++i) y[i]+=early[i]*mem;
+        float mix=1;
+        auto direct=room.process(y,src[0],x*dryInput.next(),mix);
         shape.process(y);
-        float w=wet.next();
+        float w=wet.next()*mix*wetGate.next();
         for(int i=0;i<16;++i) {
-            y[i]*=w*level[i].next();
+            float factor=level[i].next();
+            y[i]=y[i]*(w*factor)+direct[i]*factor;
             if(!std::isfinite(y[i])) {++faults;clear();return {};}
         }
         return y;
