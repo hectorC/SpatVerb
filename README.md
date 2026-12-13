@@ -1,6 +1,8 @@
-# SpatVerb 0.11.0 · Windows preview
+# SpatVerb 0.12.1 · Instrument
 
-[Windows VST3 bundle](results/SpatVerb-0.11.0-win64.zip) · [Single-file VST3](results/0.11.0/SpatVerb.vst3) · [Native editor](results/v11/meters.png) · [Listening and test guide](docs/workspaces.md)
+[Browse the native editor](docs/visual/gallery.html) · [Windows VST3 bundle](results/SpatVerb-0.12.1-win64.zip) · [Single-file VST3](results/v12/SpatVerb.vst3) · [Listening and test guide](docs/workspaces.md)
+
+Both workspaces and all floating panels now use the Instrument design with [embedded fonts](plugin/fonts/README.md). Each tab pairs its controls with a display that follows the current settings. The audio engine, automation mapping and defaults are unchanged from [0.11](results/SpatVerb-0.11.0-win64.zip).
 
 **Acoustic** and **Creative** open on the same Decay controls. Choose **Room Simulation** with a mono input to position a source and listener. Use **Diffuse Field** with mono, stereo or Ambisonic input. Raise **Direct sound** from −∞ dB to add the original signal in either model. Direct sound, early reflections and late reverb have separate levels, mutes and temporary solos. Click an underlined name for help.
 
@@ -8,9 +10,13 @@ The output is Ambisonic. Connect a matching decoder before listening. Click the 
 
 [Offline UX prototype](docs/ux/index.html) · [Workspace architecture](docs/ux/README.md) · [Parameter inventory](docs/ux/inventory.md)
 
+### 0.12a visual design study
+
+[Compare Studio, Spatial and Instrument](docs/visual/index.html) on the same Acoustic → Decay screen. Press **1**, **2** or **3** to switch designs while keeping your edits. [Review notes and exports](docs/visual/README.md)
+
 ### New in 0.11
 
-Shift-drag a slider for fine adjustments. Double-click its track to restore the default, or click the number to type a value. The five gain faders have a 0 dB mark and more travel around normal mixing levels. The two peak meters show the highest sample across the active input and output channels. The host saves the window size for each instance.
+Shift-drag a dial or slider for fine adjustments. Double-click its track to restore the default, or click the number to type a value. The five gain faders have a 0 dB mark and more travel around normal mixing levels. The two peak meters show the highest sample across the active input and output channels. The host saves the window size for each instance.
 
 [Interaction guide](docs/workspaces.md#editing-controls) · [Compact editor](results/v11/small.png) · [Peak meters](results/v11/meters.png)
 
@@ -109,7 +115,7 @@ python tools/check_ux.py
 
 ## Install locally
 
-Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **0.11** beside SpatVerb and the **Acoustic** and **Creative** buttons. The following commands are for a fresh per-user install.
+Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for the amber Decay dial and three-band display. The following commands are for a fresh per-user install.
 
 ~~~powershell
 $dir=Join-Path $env:LOCALAPPDATA 'Programs/Common/VST3'

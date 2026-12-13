@@ -1,6 +1,6 @@
-# SpatVerb 0.11 · Native editor preview
+# SpatVerb 0.12.1 · Instrument editor
 
-[Windows VST3 bundle](../results/SpatVerb-0.11.0-win64.zip) · [Single-file build](../results/0.11.0/SpatVerb.vst3) · [Control reference](ux/inventory.md)
+[Windows VST3 bundle](../results/SpatVerb-0.12.1-win64.zip) · [Single-file build](../results/v12/SpatVerb.vst3) · [Control reference](ux/inventory.md)
 
 ## First listen
 
@@ -11,30 +11,40 @@ In REAPER, put SpatVerb on a multichannel track followed by a matching Ambisonic
 3. The **Direct sound** level and mute are shared between both models. In Room Simulation, the direct sound follows the source position and distance. Leave the fader at −∞ dB if you have a separate dry track. Direct gain is independent of Reverb gain. Solo more than one component to hear the combination. Muting a component clears its solo.
 4. On **Decay**, select **Physical**. The preview shows the calculated targets. The gray timing controls retain your manual values. Change wall materials or dimensions, then select **Manual** to recover your settings.
 5. Click **A → B** to copy your current sound, select **B**, then try **Creative → Evolution**. Increase Decay above and add Sway. Switch between A and B during a sustained sound. The mix and routing stay fixed. **Creative changes** lists settings you can reset independently of the shared Decay controls.
-6. Select **Stereo pair** or **Ambisonic**. SpatVerb switches to Diffuse Field and preserves your mono room. Click the output format for **Routing**. Match Ambisonic order and normalization to the input and decoder. Keep monitor levels low for the ACN test, which clears the tail and temporarily replaces the output.
+6. Select **Stereo pair** or **Ambisonic**. SpatVerb switches to Diffuse Field and preserves your mono room. Click the output format for **Input and output**. Match Ambisonic order and normalization to the input and decoder. Keep monitor levels low for the ACN test, which clears the tail and temporarily replaces the output.
 
-[Decay](../results/v11/decay.png) · [Room plan](../results/v11/room.png) · [Elevation](../results/v11/height.png) · [Materials](../results/v11/materials.png) · [Creative](../results/v11/creative.png)
+## Reading the displays
+
+[Browse the native captures](visual/gallery.html) with the left and right arrow keys. Run the editor check below to regenerate the captures after a clean checkout.
+
+- **Decay** shows the bass, midrange and treble RT60 targets. The curves illustrate relative timing and use a compressed vertical scale. The texture inside the curves is illustrative.
+- **Room and Position** show a floor plan or elevation. The distance is the separation between source and listener. The first echo is timed from the direct arrival. Room also shows the midrange time the surfaces would produce with Physical decay selected.
+- **Materials** compares the absorption of six surfaces across three bands. Choose Custom to use a single absorption value across the bands. A dimmed slider retains the saved custom setting. The three times at the bottom follow your selected decay source.
+- **Reflections** plots the calculated paths by arrival time in milliseconds. The three bands share a relative level scale. Coincident arrivals can overlap. The separate directional cue is shown as a percentage.
+- **Texture** illustrates echo density and five seconds of diffusion motion. The cycle length follows the motion rate. **Tone** shows treble gain above and below ear level and the three decay targets.
+- **Space** illustrates directional weighting and rotation. The light dot marks the rotated front and the bright ring traces the rotated horizon. The shape represents the control settings. It does not measure a live Ambisonic signal.
+- **Evolution** compares the midrange decay targets above and below the listener. The shaded interval shows expansion time. A dashed line indicates matching times.
 
 All five gain faders show **−∞ dB** at the bottom. Input gain at −∞ stops new sound entering the plugin and lets the existing tail decay. Reverb gain at −∞ silences the reflections and tail while leaving direct sound unchanged.
 
 ## Editing controls
 
-- **Drag** horizontally from anywhere on the slider. The value follows the distance you move. Hold **Shift** for one tenth of the usual movement. You can press or release Shift during the drag.
-- **Double-click** the slider track to restore its factory value. A dot beside an underlined label marks a changed setting. Unavailable controls are dimmed. Muted faders stay editable.
-- **Click the number** or press **Enter** on a focused slider to type a value. You can include the displayed unit and use a decimal point or comma. Type `-inf` for silence on any gain fader. Invalid entries leave the previous value in place.
+- **Drag** a dial vertically or horizontally, or drag a slider horizontally. The value follows the distance you move. Hold **Shift** for one tenth of the usual movement. You can press or release Shift during the drag.
+- **Double-click** a dial or slider track to restore its factory value. A dot beside an underlined label marks a changed setting. Unavailable controls are dimmed. Muted faders stay editable.
+- **Click the number** or press **Enter** on a focused control to type a value. You can include the displayed unit and use a decimal point or comma. Type `-inf` for silence on any gain fader. Invalid entries leave the previous value in place.
 - **Click a slider to focus it**, then use the wheel or arrow keys. Gain steps are 0.5 dB, or 0.1 dB with Shift. The wheel scrolls past unfocused sliders without editing them. Menus ignore wheel changes.
 - **Gain faders** have a tick at 0 dB. All five give more travel between −24 and 0 dB. The VST3 automation mapping is unchanged.
-- **Resize the window** to suit the track. Each instance remembers its dimensions, including across a project save. The editor fits the available display within its 800 × 650 to 1440 × 1100 limits. [Compact view](../results/v11/small.png)
+- **Resize the window** to suit the track. Each instance remembers its dimensions, including across a project save. The editor fits the available display within its 800 × 650 to 1440 × 1100 limits. [Compact view](../results/v12/small.png)
 
 ## Reading the meters
 
-[IN and OUT](../results/v11/meters.png) show the highest sample peak across active channels in dBFS, before input gain and after the final mix. The bars fall at 30 dB per second. The markers and numbers hold the peak for one second before falling. A [red indicator](../results/v11/overload.png) stays lit after a peak reaches 0 dBFS. Click the meters to clear both indicators and reset peak holds. Check the output of your binaural or speaker decoder separately.
+[IN and OUT](../results/v12/meters.png) show the highest sample peak across active channels in dBFS, before input gain and after the final mix. The bars fall at 30 dB per second. The markers and numbers hold the peak for one second before falling. A [red indicator](../results/v12/overload.png) stays lit after a peak reaches 0 dBFS. Click the meters to clear both indicators and reset peak holds. Check the output of your binaural or speaker decoder separately.
 
 ## Floating panels
 
-Click the Sound Components summary for [Mix](../results/v11/mix.png) or the output format for [Routing](../results/v11/routing.png). Both panels show help at the bottom when you click an underlined name. Routing also lets you change the input signal and stop the ACN test.
+Click the Sound Components summary for [Mix](../results/v12/mix.png) or the output format for [Input and output](../results/v12/routing.png). Both panels show help at the bottom when you click an underlined name. Input and output also lets you change the input signal and stop the ACN test.
 
-[Find a control](../results/v11/find.png), [Presets](../results/v11/presets.png) and [Creative changes](../results/v11/changes.png) open over the same workspace. Choose **Close**, press **Escape** or click the dimmed background to return to your place. Edits take effect immediately. Selecting a search result takes you to its control.
+[Find a control](../results/v12/find.png), [Presets](../results/v12/presets.png) and [Creative changes](../results/v12/changes.png) open over the same workspace. Choose **Close**, press **Escape** or click the dimmed background to return to your place. Edits take effect immediately. Selecting a search result takes you to its control.
 
 ## Saving and comparing
 
@@ -51,8 +61,8 @@ After building the Release targets, run the following from the project root. The
 ~~~powershell
 ctest --test-dir build/win -C Release --output-on-failure
 python tools/check_ux.py
-New-Item -ItemType Directory -Force results/v11 | Out-Null
-build/win/Release/editor_check.exe results/v11
+New-Item -ItemType Directory -Force results/v12 | Out-Null
+build/win/Release/editor_check.exe results/v12
 pwsh -File tools/host.ps1 -WorkspaceOnly
 pwsh -File tools/host.ps1 -FormatsOnly
 pwsh -File tools/host.ps1
@@ -60,7 +70,7 @@ pwsh -File tools/host.ps1
 
 The editor test checks fine adjustment, typed values, fader response, peak indicators, window size recall, shared settings, independent tab memory, navigation without host writes, drag gestures, comparison, undo, preset scopes, project recall and component isolation. It compares two running tails sample by sample across navigation and an identical A/B switch. The browser checks cover the offline design study.
 
-- [REAPER automation](../results/v11/automation.json) checks saved gain and mute envelopes on the isolated direct signal in both models.
+- [REAPER automation](../results/v12/automation.json) checks saved gain and mute envelopes on the isolated direct signal in both models.
 - [0.10 format results](../results/v10/host.json) cover orders 1–5, stereo and mono sum, EAR HOA pass-through and IEM binaural renders. The five Ambisonic impulse comparisons had peak errors below 0.00000006 against the reference.
 - [0.10 room and spatial results](../results/v10/rooms/host.json) include early-only, combined components, materials, motion and legacy projects. The combined direct and reverb test uses unity component levels.
 

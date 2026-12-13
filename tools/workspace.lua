@@ -1,4 +1,4 @@
--- Isolated v0.11 recall/automation fixture. No hardware output.
+-- Isolated SpatVerb recall/automation fixture. No hardware output.
 local r=reaper
 local root=r.GetResourcePath()
 if not root:match("spatverb_lab$") or r.CountTracks(0)>0 then return end
@@ -19,7 +19,7 @@ local function run()
   local fx=r.TrackFX_AddByName(track,"VST3: SpatVerb",false,-1)
   assert(fx>=0,"Missing VST3")
   local _,name=r.TrackFX_GetParamName(track,fx,32)
-  assert(name:find("Direct sound gain"),"Expected v0.11, got "..name)
+  assert(name:find("Direct sound gain"),"Expected direct gain parameter, got "..name)
   local function set(i,v) assert(r.TrackFX_SetParamNormalized(track,fx,i,v)) end
   assert(r.TrackFX_GetParamNormalized(track,fx,32)==0 and r.TrackFX_GetParamNormalized(track,fx,73)==0,
       "Direct fader should start at silence with mute off")

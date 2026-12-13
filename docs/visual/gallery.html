@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpatVerb 0.12.1 · Native editor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#171615;color:#f6eee1;font:14px/1.5 system-ui,sans-serif}
+main{max-width:1160px;margin:0 auto;padding:24px;display:grid;grid-template-columns:150px minmax(0,980px);gap:20px}
+strong{font-size:21px;letter-spacing:-.7px}
+small{display:block;color:#ffb35e;font-variant-numeric:tabular-nums}
+h2{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#bfb5a8;margin:24px 0 6px}
+button{display:block;width:100%;padding:6px 10px;text-align:left;background:transparent;color:inherit;font:inherit;border:0;cursor:pointer;border-radius:4px}
+button:hover{background:#36312c}
+button[aria-pressed=true]{color:#171512;background:#ffb35e}
+img{display:block;max-width:100%;height:auto;box-shadow:0 12px 30px #0004;margin:auto}
+p{color:#c5bdb3;margin:18px auto;text-align:center}
+@media(max-width:800px){main{display:block;padding:12px}nav{margin-bottom:14px}button,h2{display:inline-block;width:auto;margin:0}h2{margin:0 10px}}
+</style>
+<main>
+<nav aria-label="Native captures"><strong>SpatVerb</strong><small>0.12.1 · Instrument</small></nav>
+<section><img id="editor" alt="Native editor"><p id="description" aria-live="polite"></p></section>
+</main>
+<script>
+const groups={
+ Acoustic:{instrument:"Decay",dimensions:"Room",materials:"Materials",room:"Position",height:"Elevation",reflections:"Reflections"},
+ Creative:{texture:"Texture",tone:"Tone",space:"Space",creative:"Evolution"},
+ Panels:{mix:"Mix",routing:"Input and output",presets:"Presets",find:"Find a control",changes:"Creative changes"},
+ Compact:{compactSpace:"Space",compactMaterials:"Materials",compactEvolution:"Evolution"}
+}
+const nav=document.querySelector('nav'), editor=document.querySelector('#editor')
+const views=[]
+function show(index){
+ const current=views[index]
+ for(const row of views)row.button.setAttribute('aria-pressed',String(row===current))
+ editor.src='../../results/v12/'+current.id+'.png'
+ editor.alt=current.group+' · '+current.name
+ document.querySelector('#description').textContent=editor.alt+'   /   Native editor capture. Use the arrow keys to browse.'
+ history.replaceState(null,'','#'+current.id)
+}
+for(const [group,items] of Object.entries(groups)){
+ const h=document.createElement('h2')
+ h.textContent=group
+ nav.append(h)
+ for(const [id,name] of Object.entries(items)){
+   const button=document.createElement('button')
+   const index=views.length
+   views.push({button,id,name,group})
+   button.textContent=name
+   button.onclick=()=>show(index)
+   nav.append(button)
+ }
+}
+const selected=()=>views.findIndex(row=>row.id===location.hash.slice(1))
+show(Math.max(0,selected()))
+document.addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   e.preventDefault()
+   show((selected()+views.length+(e.key==='ArrowRight'?1:-1))%views.length)
+ }
+})
+</script>
+</html>

@@ -44,9 +44,9 @@ int main(int argc,char** argv) {
     };
     auto set=[&](String id,double value){slider(id)->setValue(value,sendNotificationSync);};
     auto select=[&](String id,int index){combo(id)->setSelectedItemIndex(index,sendNotificationSync);};
-    auto snapshot=[&](String name){
+    auto snapshot=[&](String name,float scale=1){
         if(argc<2) return;
-        auto image=panel->createComponentSnapshot(panel->getLocalBounds());
+        auto image=panel->createComponentSnapshot(panel->getLocalBounds(),true,scale);
         FileOutputStream out(File::getCurrentWorkingDirectory().getChildFile(argv[1]).getChildFile(name+".png"));
         if(!out.openedOk() || !out.setPosition(0) || !out.truncate().wasOk()
             || !PNGImageFormat().writeImageToStream(image,out)) std::exit(2);
@@ -79,6 +79,15 @@ int main(int argc,char** argv) {
     CHECK(!button("directMute")->getToggleState() && !button("directSolo")->isEnabled());
     CHECK(button("lateSolo")->isEnabled() && button("Monitor")->getButtonText().startsWith("Late only"));
     CHECK(std::abs(slider("high")->getValue()-.42)<.001);
+    if(argc>=2){
+        auto defaults=state();
+        panel->setSize(980,780);select("roomMode",1);
+        set("rt",2.4);set("pre",24);set("buildup",80);set("low",1.25);set("high",.5);
+        set("diffuse",86);set("directDb",-6);click("help-pre");
+        snapshot("instrument");snapshot("instrument125",1.25f);
+        snapshot("instrument150",1.5f);snapshot("instrument200",2.f);
+        recall(defaults);
+    }
     auto original=state();
     auto initialBounds=panel->getLocalBounds();
     click("help-pre");
@@ -147,6 +156,25 @@ int main(int argc,char** argv) {
             CHECK(s->getValueFromText("-inf")==-60 && s->getValueFromText(String::fromUTF8("−8,25 dB"))==-8.25);
             CHECK(s->getValueFromText("typo")==s->getValue() && s->getValueFromText("95 dB")==s->getValue());
         }
+        auto* dial=slider("pre");
+        CHECK(dial->isRotary() && slider("rt")->isRotary());
+        auto dragDial=[&](bool fine){
+            auto e=pointerEvent(dial,{35,45},ModifierKeys::leftButtonModifier|(fine?ModifierKeys::shiftModifier:0));
+            dial->mouseDown(e);
+            dial->mouseDrag(e.withNewPosition(Point<float>{35,20}));
+            dial->mouseUp(e);
+            return dial->getValue();
+        };
+        AutomationWatch turns;
+        for(auto* p:processor->getParameters()) p->addListener(&turns);
+        auto pre=dragDial(false);
+        CHECK(pre>0 && turns.starts==1 && turns.ends==1 && turns.writes==1);
+        for(auto* p:processor->getParameters()) p->removeListener(&turns);
+        click("Undo");CHECK(dial->getValue()==0);
+        auto precise=dragDial(true);
+        CHECK(precise>0 && precise<pre);
+        dial->mouseDoubleClick(pointerEvent(dial,{35,45}));
+        CHECK(dial->getValue()==0);
         CHECK(slider("rt")->getValueFromText(" 2.35 s")==2.35);
         CHECK(slider("rt")->getValueFromText("3 ms")==slider("rt")->getValue());
         set("directDb",-59.99);
@@ -203,6 +231,8 @@ int main(int argc,char** argv) {
     select("source",0);click("Output");select("order",2);click("Close");
     click("Acoustic");select("roomMode",1);
     CHECK(button("Room")->isEnabled() && slider("directDb")->getValue()==-60);
+    panel->setSize(980,780);click("Room");snapshot("dimensions");
+    click("Reflections");snapshot("reflections");
     click("Position");set("sx",75);
     snapshot("room");
     auto* plan=findControl<Component>(*panel,"Room preview");
@@ -233,6 +263,7 @@ int main(int argc,char** argv) {
     snapshot("materials");
     auto* mainView=combo("leftMat")->findParentComponentOfClass<Viewport>();
     CHECK(mainView);
+    panel->setSize(800,650);
     mainView->setViewPosition(0,100);
     auto scrolled=mainView->getViewPositionY();
     CHECK(scrolled>0);
@@ -242,7 +273,7 @@ int main(int argc,char** argv) {
     results->setViewPosition(0,240);
     click("Close");
     CHECK(mainView->getViewPositionY()==scrolled && button("Materials")->getToggleState());
-    click("Presets");snapshot("presets");click("Absorbent");
+    panel->setSize(980,780);click("Presets");snapshot("presets");click("Absorbent");
     CHECK(combo("leftMat")->getSelectedItemIndex()==0 && slider("ceilingWall")->getValue()==80);
     click("Undo");CHECK(combo("leftMat")->getSelectedItemIndex()==6);
     click("Decay");select("tailModel",1);
@@ -250,11 +281,18 @@ int main(int argc,char** argv) {
     click("Creative");click("Decay");
     CHECK(!slider("rt")->isEnabled());
     select("tailModel",0);set("rt",10);click("long");set("diffuse",40);
-    click("Texture");CHECK(slider("diffuse")->getValue()==40 && slider("speed")->isVisible());
+    click("Texture");CHECK(!slider("diffuse")->isRotary());CHECK(slider("diffuse")->getValue()==40 && slider("speed")->isVisible());
     for(auto id:{"texture","modulation"}) set(id,37);
+    snapshot("texture");
+    click("Tone");CHECK(slider("low")->isRotary() && !slider("upper")->isEnabled());
+    click("colour");set("upper",4);set("lower",-8);snapshot("tone");
+    click("Undo");click("Undo");click("Undo");
+    CHECK(!slider("lower")->isEnabled());
     click("Presets");click("Neutral Test");CHECK(slider("texture")->getValue()==0);
     click("Undo");CHECK(slider("modulation")->getValue()==37);
     click("Space");set("yaw",90);CHECK(processor->getParameters()[28]->getValue()==.75f);
+    set("bias",65);set("azimuth",42);set("height",25);set("spread",12);set("roll",-18);
+    CHECK(slider("azimuth")->isEnabled());snapshot("space");
     click("Reset Space");CHECK(slider("yaw")->getValue()==0);
     click("Evolution");CHECK(!slider("focusTone")->isEnabled());
     set("expansion",.85);set("upperTime",1.45);
@@ -286,8 +324,50 @@ int main(int argc,char** argv) {
             auto* c=findControl<Component>(*panel,id);
             CHECK(c && c->getWidth()>0 && panel->getLocalBounds().contains(c->getBounds()));
         }
+        for(auto id:{"pre","buildup","low","high","diffuse","rt"}){
+            auto* dial=slider(id);
+            CHECK(dial->isRotary() && dial->getWidth()>60 && dial->getHeight()>60);
+            CHECK(mainScroll->getLocalBounds().contains(mainScroll->getLocalArea(dial,dial->getLocalBounds())));
+        }
         if(width==800) snapshot("small");
     }
+    // Exercise both workspaces across the resize limits and the compact breakpoint.
+    for(auto size:{Point<int>{800,650},{980,780},{800,740},{1440,1100}}){
+        panel->setSize(size.x,size.y);
+        auto before=state();
+        auto* main=slider("rt")->findParentComponentOfClass<Viewport>();
+        auto* axis=button("Show height");
+        auto checkTab=[&](String name,String id){
+            click(name);
+            auto* control=slider(id);
+            auto area=main->getLocalArea(control,control->getLocalBounds());
+            return main->getLocalBounds().contains(area) && control->getParentComponent()->isVisible()
+                   && (name=="Materials" || main->getViewedComponent()->getHeight()<=main->getHeight())
+                   && axis->isVisible()==(name=="Position" || name=="Room")
+                   && button("Reset Space")->isVisible()==(name=="Space")
+                   && button("Reset Evolution")->isVisible()==(name=="Evolution");
+        };
+        click("Acoustic");
+        CHECK(checkTab("Room","heightM") && checkTab("Materials","frontWall"));
+        if(size.y==650)snapshot("compactMaterials");
+        CHECK(checkTab("Position","lz") && checkTab("Reflections","roomMemory"));
+        click("Creative");
+        CHECK(checkTab("Texture","speed") && checkTab("Tone","lower"));
+        if(size.y==650)snapshot("compactTone");
+        CHECK(checkTab("Space","pitch"));
+        if(size.y==650)snapshot("compactSpace");
+        CHECK(checkTab("Evolution","focusTone"));
+        if(size.y==650)snapshot("compactEvolution");
+        CHECK(checkTab("Decay","pre"));
+        CHECK(before==state());
+    }
+    click("Find a control");
+    auto* search=findControl<TextEditor>(*panel,"Search");
+    search->setText("Pitch drift",false);search->onTextChange();
+    CHECK(button("find-modulation")->isVisible() && !button("find-pre")->isVisible());
+    click("find-modulation");
+    CHECK(button("Texture")->getToggleState());
+    click("Decay");
     auto legacy=ValueTree::fromXml(*AudioProcessor::getXmlFromBinary(original.getData(),int(original.getSize())));
     legacy.setProperty("schema",10,nullptr);
     legacy.getChildWithProperty("id","roomMode").setProperty("value",2.f,nullptr);
@@ -370,7 +450,7 @@ int main(int argc,char** argv) {
             Thread::sleep(20);
             Timer::callPendingTimersSynchronously();
         }
-        CHECK(countColour(Colour(0xff006f62))>500 && countColour(Colour(0xffbb382c))>10);
+        CHECK(countColour(Colour(0xffffb35e))>500 && countColour(Colour(0xffbb382c))>10);
         snapshot("overload");
         for(int i=0;i<5;i++){
             Thread::sleep(30);
@@ -386,11 +466,11 @@ int main(int argc,char** argv) {
         meter=findControl<Component>(*panel,"Peak meters");
         processor->reset();x.clear();x.setSample(0,0,.62f);
         processor->processBlock(x,midi);
-        for(int i=0;i<50 && countColour(Colour(0xff006f62))==0;i++){
+        for(int i=0;i<50 && countColour(Colour(0xffffb35e))==0;i++){
             Thread::sleep(20);
             Timer::callPendingTimersSynchronously();
         }
-        CHECK(countColour(Colour(0xff006f62))>500 && countColour(Colour(0xffbb382c))==0);
+        CHECK(countColour(Colour(0xffffb35e))>500 && countColour(Colour(0xffbb382c))==0);
         click("help-pre");snapshot("meters");
         set("directDb",0);set("pre",0);
     }

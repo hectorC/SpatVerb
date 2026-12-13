@@ -1,49 +1,13 @@
 #pragma once
 #include "Workspace.h"
 
+#include "Readouts.h"
+
 namespace ui {
-const Colour ink{0xff213739},muted{0xff526969},pale{0xffeef4f3},line{0xffccd9d6},
-    green{0xff006f62},rust{0xff914a2c},amber{0xff935d09};
-using Box=Rectangle<int>;
-using Handler=std::function<void(const String&)>;
-inline void font(Graphics& g,float size,bool bold=false) {
-    g.setFont(Font(FontOptions(size,bold?Font::bold:Font::plain)));
-}
-struct Style : LookAndFeel_V4 {
-    Style():LookAndFeel_V4(getLightColourScheme()){
-        setColour(TextButton::buttonColourId,Colours::white);
-        setColour(TextButton::textColourOffId,ink);
-        setColour(TextButton::textColourOnId,Colours::white);
-        setColour(ComboBox::backgroundColourId,Colours::white);
-        setColour(ComboBox::textColourId,ink);
-        setColour(ComboBox::outlineColourId,line);
-        setColour(Slider::backgroundColourId,line);
-        setColour(Slider::textBoxBackgroundColourId,Colours::white);
-        setColour(Slider::textBoxOutlineColourId,line);
-        setColour(Slider::textBoxTextColourId,ink);
-        setColour(Label::textColourId,ink);
-        setColour(TextEditor::backgroundColourId,Colours::white);
-        setColour(TextEditor::textColourId,ink);
-    }
-    void accent(Colour c) {
-        setColour(Slider::trackColourId,c);
-        setColour(Slider::thumbColourId,c);
-        setColour(TextButton::buttonOnColourId,c);
-    }
-    Font getTextButtonFont(TextButton&,int) override{return Font(FontOptions(14.f,Font::bold));}
-    void drawButtonBackground(Graphics& g,Button& b,const Colour& c,bool over,bool down) override {
-        auto r=b.getLocalBounds().toFloat().reduced(.6f);
-        auto disabled=b.getToggleState()?muted:pale;
-        g.setColour(b.isEnabled()?c.interpolatedWith(ink,down?.17f:over?.06f:0.f):disabled);
-        g.fillRoundedRectangle(r,5.f);
-        g.setColour(b.hasKeyboardFocus(false)?amber:b.isEnabled() && b.getToggleState()?c:line);
-        g.drawRoundedRectangle(r,5.f,b.hasKeyboardFocus(false)?2.f:1.f);
-    }
-};
 inline MouseCursor helpCursor(){
     Image img(Image::ARGB,22,22,true);
     Graphics g(img);
-    g.setColour(ink);g.fillEllipse(1.f,1.f,19.f,19.f);
+    g.setColour(dark);g.fillEllipse(1.f,1.f,19.f,19.f);
     g.setColour(Colours::white);font(g,16,true);
     g.drawText("?",0,0,21,21,Justification::centred);
     return MouseCursor(img,10,10);
@@ -56,17 +20,22 @@ struct Help : TextButton {
         onClick=[id,explain]{explain(id);};
     }
     void paintButton(Graphics& g,bool over,bool) override {
-        g.setColour(onDark?(over||hasKeyboardFocus(false)?Colours::white:Colour(0xffcee1df)):
-            over || hasKeyboardFocus(false)?green:dim?muted:ink);
-        font(g,onDark?13.f:14.f,true);
+        bool small=getProperties().contains("dial");
+        auto name=getButtonText();
+        float size=onDark?10.5f:small?(getWidth()<=100?11.5f:12.f):getWidth()<70?12.f:13.5f;
+        g.setFont(type(size,true,false,onDark?.09f:0));
         auto bounds=getLocalBounds().reduced(1,0);
-        if(modified) bounds.removeFromRight(12);
-        g.drawFittedText(getButtonText(),bounds,Justification::centredLeft,1,.75f);
-        int w=jmin(bounds.getWidth(),GlyphArrangement::getStringWidthInt(g.getCurrentFont(),getButtonText()));
-        for(int x=1;x<w;x+=3) g.fillRect(x,getHeight()/2+(onDark?8:9),1,1);
-        if(modified){
-            g.setColour(onDark?Colour(0xffffcf81):dim?muted:amber);
-            g.fillEllipse(float(w+5),getHeight()*.5f-3,6.f,6.f);
+        bool dot=modified && !onDark;
+        int w=jmin(bounds.getWidth()-(dot?8:0),GlyphArrangement::getStringWidthInt(g.getCurrentFont(),name)+1);
+        if(small) bounds.setX(jmin((getWidth()-w)/2,getWidth()-w-(dot?7:0)));
+        bounds.setWidth(w);
+        g.setColour(over||hasKeyboardFocus(false)?amber:dim?muted:ink);
+        g.drawFittedText(name,bounds,Justification::centredLeft,1,.85f);
+        g.setColour(muted.withAlpha(.55f));
+        for(int x=bounds.getX();x<bounds.getRight();x+=3) g.fillRect(x,getHeight()/2+(onDark?7:10),1,1);
+        if(dot){
+            g.setColour(dim?muted:amber);
+            g.fillEllipse(float(bounds.getRight()+2),getHeight()*.5f-2,4.f,4.f);
         }
     }
 };
@@ -74,7 +43,7 @@ struct Help : TextButton {
 // This taper belongs to the editor only. DAW automation keeps the original parameter range.
 struct ParameterSlider final : Slider {
     bool level=false,mutedPath=false;
-    float startX=0,lastX=0,travel=0;
+    float startX=0,lastX=0,startY=0,lastY=0,travel=0;
     double wheelRemainder=0;
     ParameterSlider(){
         setWantsKeyboardFocus(true);
@@ -107,15 +76,15 @@ struct ParameterSlider final : Slider {
     }
     void mouseDown(const MouseEvent& e) override {
         if(!isEnabled() || !e.mods.isLeftButtonDown()) return;
-        startX=lastX=e.position.x;
+        startX=lastX=e.position.x;startY=lastY=e.position.y;
         travel=0;
-        setMouseDragSensitivity(jmax(1,roundToInt(getPositionOfValue(getMaximum())-getPositionOfValue(getMinimum()))));
+        setMouseDragSensitivity(isRotary()?190:jmax(1,roundToInt(getPositionOfValue(getMaximum())-getPositionOfValue(getMinimum()))));
         Slider::mouseDown(e);
     }
     void mouseDrag(const MouseEvent& e) override {
-        travel+=(e.position.x-lastX)*(e.mods.isShiftDown()?.1f:1.f);
-        lastX=e.position.x;
-        Slider::mouseDrag(e.withNewPosition(Point<float>{startX+travel,e.position.y}));
+        travel+=(e.position.x-lastX+(isRotary()?lastY-e.position.y:0))*(e.mods.isShiftDown()?.1f:1.f);
+        lastX=e.position.x;lastY=e.position.y;
+        Slider::mouseDrag(e.withNewPosition(Point<float>{startX+travel,startY}));
     }
     void nudge(int steps,bool fine){
         double step=level?(fine?.1:.5):jmax(getInterval(),(getMaximum()-getMinimum())*(fine?.001:.01));
@@ -150,11 +119,10 @@ struct ParameterSlider final : Slider {
     }
     void paint(Graphics& g) override {
         Slider::paint(g);
-        if(level){
+        if(level && std::abs(getPositionOfValue(0)-getPositionOfValue(getValue()))>9){
             int x=roundToInt(getPositionOfValue(0));
-            g.setColour(isEnabled()?ink:line);
-            g.fillRect(x-1,getHeight()/2-11,2,4);
-            g.fillRect(x-1,getHeight()/2+7,2,4);
+            g.setColour(isEnabled()?muted:line);
+            g.fillRect(x,getHeight()/2-10,1,20);
         }
         if(hasKeyboardFocus(false)){
             g.setColour(amber);
@@ -196,27 +164,26 @@ struct PeakMeters final : Component {
     }
     void paint(Graphics& g) override {
         g.setColour(line);g.fillRect(0,6,1,getHeight()-12);
-        const int start=47,end=getWidth()-58;
+        const int start=45,end=getWidth()-58;
         auto x=[&](float db){return jmap(jlimit(-60.f,0.f,db),-60.f,0.f,float(start),float(end));};
         auto red=Colour(0xffbb382c);
         auto bar=[&](const Channel& c,const String& label,int y){
-            font(g,12,true);g.setColour(ink);
+            g.setFont(type(10.5f,true));g.setColour(ink);
             g.drawText(label,9,y-9,33,18,Justification::centredLeft);
-            g.setColour(line);g.fillRect(start,y-4,end-start,8);
-            auto fill=[&](float lo,float hi,Colour colour){
-                float w=x(jmin(hi,c.level))-x(lo);
-                if(w>0){g.setColour(colour);g.fillRect(x(lo),float(y-4),w,8.f);}
-            };
-            fill(-60,-6,green);fill(-6,-1,Colour(0xffd79521));fill(-1,0,red);
+            for(int i=start;i<end;i+=5){
+                auto active=i>=x(-1)?red:i>=x(-6)?Colour(0xffffd28c):amber;
+                g.setColour(i<x(c.level)?active:line);
+                g.fillRect(i,y-3,jmin(4,end-i),6);
+            }
             if(c.peak> -60){
                 g.setColour(ink);g.fillRect(roundToInt(x(c.peak))-1,y-6,2,12);
             }
             g.setColour(c.over?red:line);g.fillRoundedRectangle(float(end+5),float(y-4),5.f,8.f,1.f);
-            g.setColour(c.over?red:ink);
-            g.drawFittedText(c.peak<=-100?text("−∞"):String(c.peak,1),end+12,y-9,45,18,Justification::centredRight,1);
+            g.setColour(c.over?red:ink);g.setFont(type(11.5f,false,true));
+            g.drawText(c.peak<=-100?text("−∞"):String(c.peak,1),end+12,y-9,45,18,Justification::centredRight);
         };
-        bar(input,"IN",13);bar(output,"OUT",32);
-        font(g,11);g.setColour(muted);
+        bar(input,"IN",14);bar(output,"OUT",30);
+        g.setFont(type(10.5f,false,true));g.setColour(muted);
         for(auto db:{-60,-48,-36,-24,-12,-6,0})
             g.drawText(String(db),roundToInt(x(float(db)))-12,41,24,14,Justification::centred);
         g.drawText("dBFS",end+12,41,45,14,Justification::centredRight);
@@ -233,11 +200,16 @@ struct Row : Component {
     TextButton toggle;
     Component* control=nullptr;
     Handler changed;
+    bool dialMode=false;
     Row(Model& m,Actions& a,const String& key,const MouseCursor& cursor,Handler explain,Handler change)
         :model(m),actions(a),id(key),help(id,text(m.entries.at(id).info.label),cursor,explain),changed(change){
         auto& e=model.entries.at(id);
         auto* p=e.param;
         addAndMakeVisible(help);
+        if(id.endsWith("Mat"))help.setButtonText(text(e.info.label).upToFirstOccurrenceOf(" ",false,false));
+        if(id.endsWith("Wall")){
+            help.setButtonText("Absorb");
+        }
         if(id=="source" || dynamic_cast<AudioParameterChoice*>(p)){
             control=&choice;
             choice.setScrollWheelEnabled(false);
@@ -262,9 +234,11 @@ struct Row : Component {
             auto range=p->getNormalisableRange();
             slider.setNormalisableRange({range.start,range.end,.01,range.skew,range.symmetricSkew});
             slider.setSliderStyle(Slider::LinearHorizontal);
-            slider.setTextBoxStyle(Slider::TextBoxRight,false,83,24);
+            slider.setTextBoxStyle(Slider::TextBoxRight,false,id.endsWith("Wall")?62:83,24);
             slider.setDoubleClickReturnValue(true,p->convertFrom0to1(p->getDefaultValue()),ModifierKeys());
-            slider.textFromValueFunction=[this,unit=text(e.info.unit)](double v){return valueWithUnit(id,float(v),unit);};
+            slider.textFromValueFunction=[this,unit=text(e.info.unit)](double v){if(id=="rt")return String(v,2)+" s";
+                if(unit==text("×"))return number(float(v))+unit;
+                return valueWithUnit(id,float(v),unit);};
             slider.valueFromTextFunction=[this,unit=text(e.info.unit)](const String& v){
                 return slider.parse(v,unit);
             };
@@ -273,6 +247,7 @@ struct Row : Component {
             slider.onValueChange=[this]{actions.write(id,float(slider.getValue()));changed(id);};
             slider.onDragEnd=[this]{actions.endDrag();changed(id);};
         }
+        if(id=="tailModel") choice.setColour(ComboBox::textColourId,amber);
         control->setName(id);control->setTitle(text(e.info.label));control->setDescription(text(e.info.help));
         addAndMakeVisible(*control);
         refresh();
@@ -303,7 +278,9 @@ struct Row : Component {
                     slider.repaint();
                 }
             }
-            slider.setAlpha(enabled?1.f:.6f);
+            const int solos=model.proc.solos.load();
+            bool excluded=id.endsWith("Db") && solos && !(solos&bit(id));
+            slider.setAlpha(!enabled?.6f:excluded || slider.mutedPath?.55f:1.f);
         }else{
             // JUCE ignores setToggleState while a button is disabled.
             if(toggle.getToggleState()!=(value>.5f)) {
@@ -317,31 +294,81 @@ struct Row : Component {
         }
         control->setEnabled(enabled);
     }
+    void dial(bool use){
+        if(use==dialMode) return;
+        dialMode=use;
+        slider.setSliderStyle(use?Slider::RotaryHorizontalVerticalDrag:Slider::LinearHorizontal);
+        slider.setColour(Slider::textBoxBackgroundColourId,use?Colours::transparentBlack:well);
+        slider.setTextBoxStyle(use && id!="rt"?Slider::TextBoxBelow:Slider::TextBoxRight,false,use && id=="rt"?129:83,24);
+        if(use && id!="rt") help.getProperties().set("dial",true);
+        else help.getProperties().remove("dial");
+        help.toFront(false);
+        resized();
+    }
     void resized() override {
-        auto r=getLocalBounds().reduced(4,jmin(5,(getHeight()-25)/2));
+        if(dialMode){
+            auto b=getLocalBounds();
+            if(id=="rt"){
+                help.setBounds(getWidth()-126,b.getCentreY()-32,122,24);
+            }else help.setBounds(b.removeFromTop(24));
+            slider.setBounds(b);
+            return;
+        }
+        if(id=="mute" || id=="silence" || id=="trim" || id=="wet"){
+            auto b=getLocalBounds().reduced(6,7);
+            help.setBounds(b.removeFromTop(23));
+            control->setBounds(b.removeFromBottom(30));
+            return;
+        }
+        if(id.endsWith("Mat") || id.endsWith("Wall")){
+            bool mat=id.endsWith("Mat");
+            auto r=getLocalBounds().reduced(4,0).withSizeKeepingCentre(getWidth()-8,27);
+            help.setBounds(r.removeFromLeft(mat?57:50));
+            control->setBounds(r);
+            return;
+        }
+        if(id=="long"){
+            help.setVisible(false);
+            toggle.setBounds(getLocalBounds());
+            return;
+        }
+        auto r=getLocalBounds().reduced(4,0);
+        if(id!="memory")r=r.withSizeKeepingCentre(r.getWidth(),26);
+        else r.removeFromTop(3);
         auto left=r.removeFromLeft(jmin(164,int(r.getWidth()*.43f)));
         help.setBounds(left.removeFromTop(25));
+        if(id=="tailModel") r=r.removeFromRight(145);
         if(control==&toggle) r=r.removeFromRight(68);
         control->setBounds(r.removeFromTop(26));
     }
     void paint(Graphics& g) override {
+        if(id=="long" || dialMode)return;
         g.setColour(line);g.fillRect(0,getHeight()-1,getWidth(),1);
-        g.setColour(muted);font(g,12);
-        if(id.endsWith("Mat")){
-            auto& a=sv::materials[int(model.get(id))].absorption;
-            String info=model.get(id)?"Low / Mid / High   "+number(100*a[0])+"%   "+number(100*a[1])+"%   "+number(100*a[2])+"%":"Custom absorption across all frequencies";
-            g.drawText(info,5,32,getWidth()-10,18,Justification::centredRight);
-        }else if(!control->isEnabled() && getHeight()>40)
+        if(!control->isEnabled() && getHeight()>=50 && id=="memory"){
+            g.setColour(muted);font(g,12);
             g.drawText("Requires "+text(model.entries.at(id).info.when),5,31,getWidth()-10,18,Justification::centredRight);
+        }
     }
 };
 
 // Keep input local to this editor. A JUCE modal window could block other plugin instances.
 struct Overlay final : Component {
     struct Card final : Component {
+        String page;
+        bool helpVisible() const {return page=="Mix" || page=="Routing";}
         void paint(Graphics& g) override {
             auto bounds=getLocalBounds().toFloat().reduced(.5f);
-            g.setColour(Colours::white);g.fillRoundedRectangle(bounds,10.f);
+            grad(g,getLocalBounds(),face,base);g.fillRoundedRectangle(bounds,10);
+            auto h=getLocalBounds().removeFromTop(54);
+            g.setColour(dark);g.fillRoundedRectangle(h.toFloat(),10);g.fillRect(h.withTrimmedTop(28));
+            g.setColour(amber);
+            symbol(g,page=="Find"?"Find a control":page=="Routing"?"Acoustic":page=="Creative changes"?"Changes":page,30,27);
+            if(helpVisible()){
+                g.setColour(well);g.fillRoundedRectangle(bounds.withTop(getHeight()-66.f),10);
+                g.fillRect(1,getHeight()-66,getWidth()-2,20);
+                g.setColour(amber);font(g,12,true);g.drawEllipse(22.f,getHeight()-41.f,16,16,1.4f);
+                g.drawText("?",22,getHeight()-41,16,16,Justification::centred);
+            }
             g.setColour(line);g.drawRoundedRectangle(bounds,10.f,1.f);
             g.fillRect(1,54,getWidth()-2,1);
         }
@@ -364,41 +391,45 @@ struct Overlay final : Component {
         viewport.setScrollBarsShown(true,false);
         for(auto* label:{&title,&caption,&help}){
             card.addAndMakeVisible(label);
-            label->setFont(Font(FontOptions(14.f)));
+            label->setFont(type(13));
             label->setColour(Label::textColourId,muted);
             label->setMinimumHorizontalScale(.95f);
         }
-        title.setFont(Font(FontOptions(20.f,Font::bold)));
+        title.setFont(type(19,true));
         title.setColour(Label::textColourId,ink);
         help.setName("Panel help");
         card.addChildComponent(query);
         query.setName("Search");
+        query.setFont(type(14));
+        query.setIndents(12,9);
         query.setTextToShowWhenEmpty("Find a control",muted);
         query.onEscapeKey=close.onClick=[this]{dismiss();};
     }
     void paint(Graphics& g) override {
-        g.fillAll(Colour(0x660f282b));
-        DropShadow(Colour(0x44213739),18,{0,5}).drawForRectangle(g,card.getBounds().reduced(3));
+        g.fillAll(Colour(0x960c0906));
+        DropShadow(Colour(0x66000000),18,{0,5}).drawForRectangle(g,card.getBounds().reduced(3));
     }
     void mouseDown(const MouseEvent&) override {dismiss();}
     void layout(const String& page){
         bool find=page=="Find";
-        int height=find?586:page=="Routing"?450:page=="Mix"?330:page=="Presets"?398:435;
-        card.setBounds(getLocalBounds().withSizeKeepingCentre(jmin(610,getWidth()-48),jmin(height,getHeight()-56)));
+        card.page=page;
+        int height=find?574:page=="Routing"?492:page=="Mix"?346:page=="Presets"?409:434;
+        card.setBounds(getLocalBounds().withSizeKeepingCentre(jmin(656,getWidth()-48),jmin(height,getHeight()-56)));
         auto r=card.getLocalBounds().reduced(20,0);
         auto head=r.removeFromTop(54);
         close.setBounds(head.removeFromRight(80).reduced(0,12));
-        title.setBounds(head);
-        title.setText(find?"Find a control":page=="Presets"?"Presets and resets":page,dontSendNotification);
-        caption.setBounds(r.removeFromTop(find?34:48));
+        title.setBounds(head.withTrimmedLeft(26));
+        title.setText(find?"Find a control":page=="Routing"?"Input and output":page=="Presets"?"Presets and resets":page,dontSendNotification);
+        caption.setBounds(r.removeFromTop(find?40:50));
+        caption.setColour(Label::textColourId,page=="Routing"?amber:muted);
         query.setVisible(find);
         if(find){
-            query.setBounds(r.removeFromTop(32).reduced(4,0));
-            r.removeFromTop(8);
+            query.setBounds(r.removeFromTop(38).reduced(4,0));
+            r.removeFromTop(11);
         }
-        r.removeFromBottom(12);
-        help.setVisible(!find);
-        if(!find) help.setBounds(r.removeFromBottom(62));
+        help.setVisible(card.helpVisible());
+        if(help.isVisible())help.setBounds(r.removeFromBottom(66).withTrimmedLeft(26));
+        r.removeFromBottom(16);
         viewport.setBounds(r);
         repaint();
     }
@@ -423,7 +454,7 @@ struct Preview : Component {
         axis.setButtonText(session.side?"Show floor plan":"Show height");
         repaint();
     }
-    void resized() override {axis.setBounds(getWidth()-135,10,122,26);}
+    void resized() override {axis.setBounds(getWidth()-145,9,130,28);}
     Point<float> location(const String& who) const {
         float u=session.side?model.get(who+"x"):100-model.get(who+"y");
         float v=100-model.get(who+(session.side?"z":"x"));
@@ -449,77 +480,66 @@ struct Preview : Component {
         if(marker.isNotEmpty()){actions.endDrag();marker.clear();changed("");}
     }
     void paint(Graphics& g) override {
-        g.fillAll(pale);
         auto& proc=model.proc;
         auto room=proc.roomSettings();
         sv::RoomEstimate estimate(room.geometry);
         auto v=[this](String id){return model.get(id);};
-        auto r=getLocalBounds().reduced(16,8);
-        const bool tight=getHeight()<380;
-        auto lineText=[&](String s,bool title=false,int h=21){
-            g.setColour(title?ink:muted);font(g,title?16.f:14.f,title);
-            g.drawFittedText(s,r.removeFromTop(h),Justification::centredLeft,1);
-        };
-        if(diagram){
-            lineText(session.side?"Elevation":"Room plan",true,24);
-            // Keep the decay readouts and the left/right labels clear of the plan.
-            int readoutHeight=(tight?133:156)+(getHeight()>=310?21:0);
-            auto area=r.removeFromTop(jlimit(68,365,r.getHeight()-readoutHeight)).reduced(42,12);
-            auto dims=room.geometry.dimensions;
-            float w=dims[session.side?0:1],h=dims[session.side?2:0];
-            auto scale=jmin(area.getWidth()/w,area.getHeight()/h);
-            plot=area.withSizeKeepingCentre(jmax(2,int(w*scale)),jmax(2,int(h*scale)));
-            g.setColour(Colours::white);g.fillRect(plot);
-            g.setColour(line);
-            for(int i=1;i<5;i++){
-                g.drawVerticalLine(plot.getX()+plot.getWidth()*i/5,float(plot.getY()),float(plot.getBottom()));
-                g.drawHorizontalLine(plot.getY()+plot.getHeight()*i/5,float(plot.getX()),float(plot.getRight()));
-            }
-            g.setColour(muted);g.drawRect(plot);
-            font(g,12,true);
-            g.drawText(session.side?"FRONT":"RIGHT",plot.getRight()+6,plot.getCentreY()-10,48,20,Justification::centredLeft);
-            g.drawText(session.side?"REAR":"LEFT",plot.getX()-54,plot.getCentreY()-10,48,20,Justification::centredRight);
-            g.drawLine({location("s"),location("l")},1.5f);
-            for(auto who:{"s","l"}){
-                auto centre=location(who);
-                auto dot=Rectangle<float>(24,24).withCentre(centre);
-                g.setColour(String(who)=="s"?rust:green);g.fillEllipse(dot);
-                g.setColour(Colours::white);font(g,14,true);
-                g.drawText(String(who).toUpperCase(),dot,Justification::centred);
-            }
-            sv::ImageSet images;
-            double rate=proc.getSampleRate()>0?proc.getSampleRate():48000.;
-            images.build(room.geometry,rate);
-            float first=1.e9f;
-            for(int i=0;i<images.count;++i) first=jmin(first,images.paths[i].delay+images.paths[i].fraction);
-            if(getHeight()>=310) lineText("S   Source      /      L   Listener");
-            lineText(number(float(images.directMetres))+" m apart     /     First reflection   "+
-                     (room.muteEarly?String("Muted"):!images.count?String("None"):number(float(first*1000/rate))+" ms"));
-        }
-        r.removeFromTop(6);
-        lineText("Decay targets"+String(v("freeze")?"   /   Frozen":proc.linked()?"   /   Physical":"   /   Manual"),true,26);
         float mid=proc.manualDecay();
-        sv::Bands times=proc.linked()?estimate.seconds:sv::Bands{mid*v("low"),mid,mid*v("high")};
-        int i=0;
-        for(auto band:{"Bass","Mid","Treble"}){
-            float sec=jlimit(.15f,80.f,times[i++]);
-            auto b=r.removeFromTop(tight?19:24);
-            g.setColour(ink);font(g,14);
-            g.drawText(band,b.removeFromLeft(55),Justification::centredLeft);
-            g.drawText(String(sec,2)+" s",b.removeFromRight(64),Justification::centredRight);
-            auto bar=b.withSizeKeepingCentre(b.getWidth(),6).toFloat();
-            g.setColour(line);g.fillRoundedRectangle(bar,3.f);
-            g.setColour(session.creative?rust:green);g.fillRoundedRectangle(bar.withWidth(bar.getWidth()*std::log1p(10*sec)/std::log(801.f)),3.f);
+        sv::Bands targets=proc.linked()?estimate.seconds:sv::Bands{mid*v("low"),mid,mid*v("high")};
+        for(auto& time:targets) time=jlimit(.15f,80.f,time);
+        if(session.tabs[int(session.creative)]=="Decay"){
+            drawDecay(g,getLocalBounds(),targets,proc.linked()?estimate.preMs:v("pre"),
+                      proc.linked()?estimate.buildupMs:v("buildup"),proc.linked(),v("freeze")>0);
+            return;
         }
-        r.removeFromTop(tight?2:10);
-        lineText("Pre-delay  "+number(proc.linked()?estimate.preMs:v("pre"))+" ms     Buildup  "+number(proc.linked()?estimate.buildupMs:v("buildup"))+" ms");
-        if(!diagram){
-            r.removeFromTop(10);
-            lineText("Midrange decay",true,27);
-            lineText("Above    "+number(jlimit(.15f,80.f,times[1]*v("upperTime")))+" s      Below    "+number(jlimit(.15f,80.f,times[1]*v("lowerTime")))+" s");
-            r.removeFromTop(9);
-            lineText(proc.routingInfo());
+        Readout view(g,model,getLocalBounds());
+        auto tab=session.tabs[int(session.creative)];
+        if(tab=="Texture")return view.texture();
+        if(tab=="Tone")return view.tone(targets,proc.linked());
+        if(tab=="Space")return view.space();
+        if(tab=="Evolution")return view.evolution(targets[1]);
+        if(tab=="Materials")return view.absorption(room.geometry,targets,proc.linked());
+
+        sv::ImageSet images;
+        double rate=proc.getSampleRate()>0?proc.getSampleRate():48000.;
+        images.build(room.geometry,rate);
+        if(tab=="Reflections")return view.arrivals(images,rate,room.muteEarly);
+        view.title(session.side?"Room elevation":"Floor plan",{});
+        auto area=view.plot.reduced(53,19);
+        auto dims=room.geometry.dimensions;
+        float w=dims[session.side?0:1],h=dims[session.side?2:0];
+        float scale=jmin(area.getWidth()/w,area.getHeight()/h);
+        plot=area.withSizeKeepingCentre(jmax(2,roundToInt(w*scale)),jmax(2,roundToInt(h*scale)));
+        g.setColour(amber.withAlpha(.06f));g.fillRect(plot);
+        view.graphGrid(plot,5,5);
+        g.setColour(amber.withAlpha(.72f));g.drawRect(plot);
+        auto sideName=[&](bool left,String name){
+            int x=left?plot.getX()-53:plot.getRight()+7;
+            view.label(name,Box(x,plot.getCentreY()-10,46,20),muted,Justification::centred,9.5f);
+        };
+        sideName(true,session.side?"Rear":"Left");sideName(false,session.side?"Front":"Right");
+        auto edge=view.plot.withHeight(16);
+        view.label(session.side?"Ceiling":"Front",edge,muted,Justification::centred);
+        view.label(session.side?"Floor":"Rear",edge.withY(view.plot.getBottom()-16),muted,Justification::centred);
+        auto source=location("s"),listener=location("l");
+        float dash[]={4,4};
+        g.setColour(view.cream);g.drawDashedLine({source,listener},dash,2,1.4f);
+        for(auto who:{"s","l"}){
+            auto centre=location(who);
+            auto dot=Rectangle<float>(24,24).withCentre(centre);
+            bool isSource=String(who)=="s";
+            auto c=isSource?amber:Colour(0xff99ddd4);
+            g.setColour(c.withAlpha(.12f));g.fillEllipse(dot.expanded(6));
+            g.setColour(isSource?rust:green);g.fillEllipse(dot);
+            g.setColour(c);g.drawEllipse(dot,1.5f);
+            g.setColour(Colours::white);font(g,13,true);
+            g.drawText(isSource?"S":"L",dot,Justification::centred);
         }
+        float first=1.e9f;
+        for(int i=0;i<images.count;++i)first=jmin(first,images.paths[i].delay+images.paths[i].fraction);
+        view.metric(0,"Distance",number(float(images.directMetres))+" m");
+        view.metric(1,"First echo",room.muteEarly?String("Muted"):!images.count?String("None"):number(float(first*1000/rate))+" ms");
+        view.metric(2,"Mid RT60",proc.linked() && estimate.silent?String("Silent"):String(targets[1],2)+" s");
     }
 };
 }
