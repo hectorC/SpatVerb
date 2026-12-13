@@ -1,6 +1,18 @@
 # Build and install SpatVerb
 
-The Windows build produces a 64-bit VST3 effect. The plugin runs in a host that supports multichannel tracks and Ambisonic output. See the [user guide](workspaces.md) for monitoring and routing.
+All platforms build the VST3 effect. The macOS build adds an Audio Unit and the Linux build adds LV2. See [installation](install.md) for plugin folders and the [user guide](workspaces.md) for monitoring and routing.
+
+Run the commands below from the repository root. A clean checkout downloads the pinned JUCE archive during configuration. The corresponding source ZIP already contains the same archive in `build/JUCE.zip`. CMake verifies its checksum before use. The [editor fonts](../plugin/fonts/README.md) are embedded.
+
+## GitHub Actions
+
+For published builds, use [GitHub Releases](https://github.com/hectorC/SpatVerb/releases). The source ZIP named `SpatVerb-<version>-source.zip` includes JUCE. GitHub’s automatically generated repository archives omit this dependency.
+
+For development builds, open [Build SpatVerb plugins](https://github.com/hectorC/SpatVerb/actions/workflows/plugins.yml) and select a successful run. Signed-in users can download a platform artifact for 30 days. Extract the outer ZIP to find the plugin ZIP, its matching source ZIP and SHA-256 checksums. Use the source ZIP supplied inside the artifact for offline builds.
+
+The [workflow](../.github/workflows/plugins.yml) runs the DSP and editor tests on each native runner. It checks the VST3 manifest, the architecture and signatures of the Mac bundles, Apple’s AU validation, Linux shared libraries and LV2 discovery. Test the downloaded packages in a DAW before relying on them in a session.
+
+To publish a prerelease, update the project version and add release notes under `docs/releases/v<version>.md`. Wait for the build on the exact main commit to pass, then push its matching `v<version>` tag. The [publication workflow](../.github/workflows/prerelease.yml) checks the package hashes and commit IDs before publishing the three tested downloads, corresponding source and checksums.
 
 ## Build on Windows
 
@@ -14,24 +26,36 @@ cmake --build build/win --config Release
 ctest --test-dir build/win -C Release --output-on-failure
 ```
 
-The first configure downloads the pinned JUCE archive and verifies its checksum. The build embeds the [editor fonts](../plugin/fonts/README.md). You do not need to install them separately.
+The VST3 is in `build/win/SpatVerb_artefacts/Release/VST3/`.
 
-For offline configuration, save the archive specified by `JUCE_URL` in [CMakeLists.txt](../CMakeLists.txt) as `build/JUCE.zip`. Replace the first command above with the following two lines.
+## Build on macOS
 
-```powershell
-$archive = (Resolve-Path build/JUCE.zip).Path.Replace('\', '/')
-cmake --preset win "-DJUCE_URL=$archive"
+Use Xcode command line tools and CMake 3.24 or newer. The following produces both architectures. The tests run on the architecture of the build machine.
+
+```sh
+cmake -S . -B build/ci -DCMAKE_BUILD_TYPE=Release \
+  '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+cmake --build build/ci --parallel 2
+ctest --test-dir build/ci --output-on-failure
 ```
 
-## Install the plugin
+Look in `build/ci/SpatVerb_artefacts/Release/VST3/` and `build/ci/SpatVerbAU_artefacts/Release/AU/`. The GitHub build signs both bundles locally after compilation. That signature does not provide Developer ID authentication or notarization.
 
-1. Close the host. Locate the **SpatVerb.vst3** folder under `build/win/SpatVerb_artefacts/Release/VST3/`.
-2. Copy that entire folder into `%LOCALAPPDATA%\Programs\Common\VST3\` for your account or `C:\Program Files\Common Files\VST3\` for all users. The second location may require administrator access.
-3. Open your host, rescan VST3 effects and search for **SpatVerb**. In REAPER, check that the destination is in the VST scan paths.
+## Build on Linux
 
-If you already have an earlier build, move it outside the host’s scan paths before installing the new one. Keep only one copy of SpatVerb in the scan paths. This applies to both single-file and folder-based installations.
+The following commands target Ubuntu 22.04 with GCC 12. Install CMake 3.24 or newer first. The virtual display lets the build tools and editor tests run on a headless machine.
 
-[Set up your first listening test](../README.md#first-listen-in-reaper)
+```sh
+sudo apt-get update
+sudo apt-get install -y g++-12 pkg-config libasound2-dev libfontconfig1-dev libfreetype-dev \
+  libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+  libxrandr-dev libxrender-dev libgl1-mesa-dev xvfb xauth lilv-utils
+cmake -S . -B build/ci -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
+xvfb-run -a cmake --build build/ci --parallel 2
+xvfb-run -a -s "-screen 0 1920x1200x24" ctest --test-dir build/ci --output-on-failure
+```
+
+The `VST3` and `LV2` directories are under `build/ci/SpatVerb_artefacts/Release/`.
 
 ## Third-party licenses
 
@@ -43,9 +67,21 @@ The [MIT License](../LICENSE) covers SpatVerb’s original code and documentatio
 | [Steinberg VST3 SDK included with JUCE](https://github.com/juce-framework/JUCE/blob/c352e2489000ffeb9e397051377d75eef2efe641/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt) | MIT, copyright Steinberg Media Technologies GmbH |
 | [Inter and Cascadia Mono](../plugin/fonts/README.md) | SIL Open Font License 1.1 |
 
-The VST3 build links the JUCE modules. When distributing that build, follow the applicable JUCE terms and include the relevant dependency notices. The headless DSP build runs without JUCE.
+The packaged VST3, AU and LV2 builds use the [GNU AGPLv3](licenses/AGPL-3.0.txt) option for the combined work. Keep the corresponding source available alongside the plugins. The headless DSP target runs without JUCE.
 
-## Developer checks
+## Package a local build
+
+From a clean checkout, run the command for your tested platform with Python 3.10 or newer. The packaging script uses the current Git commit for the source archive. Build from that commit and keep the build tree intact so the dependency notices are available. For macOS, follow the signing and verification steps in the workflow before packaging.
+
+| Platform | Command |
+| --- | --- |
+| Windows preset | `python tools/package_plugins.py Windows-x64 --build build/win` |
+| macOS | `python3 tools/package_plugins.py macOS-universal` |
+| Linux | `python3 tools/package_plugins.py Linux-x86_64` |
+
+The plugin ZIP, matching source ZIP and checksums are written to `build/packages/`. The source ZIP includes the checksum-verified JUCE archive. Keep the source ZIP with the binary when sharing it.
+
+## Additional checks on Windows
 
 The standard build includes the DSP and editor tests. The editor tests cover parameter gestures, navigation, project recall, presets, comparison slots and resizing. They also compare two running reverb tails sample by sample across navigation and an identical A/B switch.
 

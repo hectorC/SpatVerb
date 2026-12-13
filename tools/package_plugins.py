@@ -1,4 +1,4 @@
-"""Package a tested plugin bundles and the corresponding, offline-buildable source."""
+"""Package tested plugin bundles and the corresponding, offline-buildable source."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -131,8 +131,9 @@ def package_plugin(dest, rev, build, platform):
 
 Extract the archive and copy the complete SpatVerb.vst3 folder into
 {INSTALL[platform]}
-See INSTALL.md for AU on macOS or LV2 on Linux. Rescan effects in your host. SpatVerb outputs Ambisonics. Start with
-a 16-channel track and a third-order ACN/SN3D decoder after the effect.
+See INSTALL.md for AU on macOS or LV2 on Linux. Rescan effects in your host.
+SpatVerb outputs Ambisonics. Start with a 16-channel track and a third-order
+ACN/SN3D decoder after the effect.
 Only route decoded audio to headphones or speakers.
 
 This combined build uses JUCE under GNU AGPL version 3. It is provided

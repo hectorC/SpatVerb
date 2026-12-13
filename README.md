@@ -2,9 +2,9 @@
 
 **SpatVerb is an open-source spatial reverb effect for Ambisonic mixing, sound design and electroacoustic composition.** Use it to place dialogue in a room, add depth to an Ambisonic recording or shape a long reverb tail that changes direction and tone as it fades.
 
-The VST3 plugin accepts mono, stereo and Ambisonic input. **Output is always Ambisonic**, from first to fifth order. For headphones or loudspeakers, monitor through a matching Ambisonic decoder.
+SpatVerb accepts mono, stereo and Ambisonic input. **Output is always Ambisonic**, from first to fifth order. For headphones or loudspeakers, monitor through a matching Ambisonic decoder.
 
-[Build and install the Windows VST3](docs/build.md) · [User guide](docs/workspaces.md) · [Feedback](#feedback)
+[Download SpatVerb](https://github.com/hectorC/SpatVerb/releases) · [Installation](docs/install.md) · [User guide](docs/workspaces.md) · [Build from source](docs/build.md) · [Feedback](#feedback)
 
 ![SpatVerb showing the direct sound, early reflections and late reverb faders above the decay controls and three frequency-band decay curves](docs/images/spatverb.png)
 
@@ -36,7 +36,15 @@ Click any underlined parameter name for help. **Find a control** takes you direc
 
 ## Compatibility
 
-SpatVerb 0.12.1 is available as source code. The current build targets **Windows x64 VST3** and has been tested in REAPER.
+| Platform | Formats | Build notes |
+| --- | --- | --- |
+| Windows x64 | VST3 | Unsigned. Tested in REAPER. |
+| macOS 12 or newer | VST3, AU | Universal for Apple Silicon and Intel. Ad-hoc signed, without Apple notarization. |
+| Linux x86-64 | VST3, LV2 | Built on Ubuntu 22.04. Requires compatible system libraries. |
+
+Choose **VST3** for projects you plan to move between operating systems. Your host needs to support the channel count and routing for your chosen format. LV2 exposes 36 audio inputs and 36 outputs. On macOS, review the [approval steps](docs/install.md#macos-on-apple-silicon-or-intel). Managed Macs may require administrator approval.
+
+## Ambisonic routing
 
 | Ambisonic order | 1st | 2nd | 3rd | 4th | 5th |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -52,4 +60,4 @@ SpatVerb uses ACN channel ordering with SN3D or N3D normalization. For Ambisonic
 
 SpatVerb’s original source code and documentation are available under the [MIT License](LICENSE). Copyright © 2026 Hector Centeno.
 
-The VST3 build also uses [JUCE](https://github.com/juce-framework/JUCE/blob/c352e2489000ffeb9e397051377d75eef2efe641/LICENSE.md), which offers AGPLv3 and commercial licensing options. See the [third-party licenses](docs/build.md#third-party-licenses) before redistributing a compiled plugin.
+The packaged plugins combine SpatVerb with [JUCE](https://github.com/juce-framework/JUCE/blob/c352e2489000ffeb9e397051377d75eef2efe641/LICENSE.md) and are distributed under [GNU AGPLv3](docs/licenses/AGPL-3.0.txt). Each release provides a separate corresponding source archive containing the exact JUCE source used. See [third-party licenses](docs/build.md#third-party-licenses).
