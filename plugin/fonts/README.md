@@ -1,4 +1,4 @@
-# Instrument typefaces
+# SpatVerb editor fonts
 
 SpatVerb embeds the unmodified desktop TTFs below and their SIL Open Font License 1.1 texts through the SpatVerbFonts target. No system font installation is required. Include both license files alongside distributed builds.
 

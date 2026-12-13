@@ -1,6 +1,6 @@
 # SpatVerb project direction
 
-SpatVerb is the working name.
+These notes describe the original design goals for SpatVerb. See the [user guide](workspaces.md) for the current effect.
 
 ## Creative and production priorities
 
@@ -8,7 +8,7 @@ SpatVerb is the working name.
 - Support EAR, IEM and SPARTA workflows. Ambisonic input to Ambisonic output is a core use case alongside the shared mono return.
 - Make independent upper and lower field colour and decay optional. With the feature off, preserve the neutral baseline.
 - Evaluate primarily through binaural monitoring, with multichannel checks when a room is available. No particular commercial reference or recording has been selected.
-- Keep the initial editor simple. Defer custom visualization. Fully open-source distribution is welcome. The permanent licence remains undecided.
+- Keep the initial editor simple. Defer custom visualization.
 
 ## Proposed first experiments
 
