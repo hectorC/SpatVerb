@@ -9,6 +9,12 @@ struct RoomSettings {
     Geometry geometry{};
     float earlyDb=-12,lateDb=0,memory=0,wet=100;
     bool muteEarly=false,muteLate=false,linked=false;
+    // Independent trim is used by the plugin. Keep the old wet fraction for reference renders.
+    bool independent=false,muteDirect=true;
+    float directDb=0;
+    float directGain() const {
+        return independent && !muteDirect?faderGain(directDb):0.f;
+    }
 };
 inline double distance(const Position& v) {
     return std::sqrt(double(v[0])*v[0]+double(v[1])*v[1]+double(v[2])*v[2]);
@@ -86,7 +92,7 @@ class Room {
     std::array<Ramp,3> sendGain;
     int index=0,age=0,current=0,next=1,queued=2,fade=0,duration=1;
     bool pending=false,fresh=true,insert=false,enabled=false;
-    Ramp early,late,memory,mix;
+    Ramp early,late,memory,mix,directLevel;
     struct Tap {int offset;float gain;};
     std::array<Tap,128> taps{};
     Sample read(int lag) const {
@@ -138,15 +144,16 @@ public:
     }
     void configure(RoomSettings p,bool hoa) {
         bool on=p.mode!=0 && !hoa;
-        insert=on && p.mode==2;
+        insert=!p.independent && on && p.mode==2;
         bool linked=on && p.linked;
         if(on && (!enabled || !(p.geometry==previous))) estimate=RoomEstimate(p.geometry);
         int n=fresh?0:int(rate*.02);
         for(int i=0;i<3;i++) sendGain[i].set(linked?estimate.send[i]:1.f,n);
         if(linked && estimate.silent) {p.muteLate=true;p.memory=0;}
-        early.set(on && !p.muteEarly?gain(p.earlyDb):0.f,n);
+        early.set(on && !p.muteEarly?faderGain(p.earlyDb):0.f,n);
         memory.set(on && !p.muteEarly?p.memory*.01f:0.f,n);
-        late.set(on?(p.muteLate?0.f:gain(p.lateDb)):1.f,n);
+        late.set((on||p.independent)?(p.muteLate?0.f:faderGain(p.lateDb)):1.f,n);
+        directLevel.set(on?p.directGain():0.f,n);
         mix.set(insert?p.wet*.01f:1.f,insert?n:0);
         if(on && !enabled) {
             age=fade=0;pending=false;filtered=bass=0;
@@ -169,19 +176,20 @@ public:
         if(lo==1 && mid==1 && hi==1) return x;
         return mid*sendHi+hi*(x-sendHi)+(lo-mid)*sendLo;
     }
-    // Direct is kept outside wet shaping and wet trim. Send modes never return it.
+    // The positioned direct sound bypasses reverb processing and reverb gain.
     Frame process(Frame& y,float input,float dryInput,float& wetMix) {
         Frame direct{};
         float tail=late.next(),g=early.next(),m=memory.next();
         wetMix=mix.next();
         if(tail!=1) for(auto& v:y) v*=tail;
-        if(!enabled && g==0) return direct;
+        float directGain=directLevel.next();
+        if(!enabled && g==0 && directGain==0) return direct;
         filtered+=pole*(input-filtered);
         bass+=bassPole*(input-bass);
         buffer[index]={input,filtered,bass};
         float onset=0;
         if(m!=0) for(auto t:taps) onset+=read(t.offset).raw*t.gain;
-        float dry=insert?dryInput*(1-wetMix):0;
+        float dry=dryInput*(insert?1-wetMix:directGain);
         float k=float(fade)/duration;
         if(!fade) k=1;
         render(sets[current],y,direct,g*k,g*m*onset*k,dry*k);

@@ -1,0 +1,53 @@
+# SpatVerb 0.10 · Native editor preview
+
+[Windows VST3 bundle](../results/SpatVerb-0.10.0-win64.zip) · [Single-file build](../results/0.10.0/SpatVerb.vst3) · [Control reference](ux/inventory.md)
+
+## First listen
+
+In REAPER, put SpatVerb on a multichannel track followed by a matching Ambisonic decoder. For headphones, use third-order ACN/SN3D with IEM BinauralDecoder and monitor its stereo output. Keep raw Ambisonic channels away from hardware outputs. Check the input and output pins. A 36-channel track lets you audition all five orders.
+
+1. Start with mono dialogue or percussion on Channel 1. **Diffuse Field** starts with the reverb tail alone. Raise **Direct sound** from −∞ dB to blend in the original signal. Mono is centred in front, stereo uses ±30° and Ambisonic input retains its directions. Adjust Pre-delay to hear the separation from the source. Click an underlined name to see help in the footer.
+2. Select **Room Simulation** and open **Position**. Drag S or L in the plan. Choose **Show height** for elevation. Shift-drag selects the other marker if they overlap. Position changes reflection timing and direction. Move the source in a fixed room and listen to Early reflections in solo.
+3. The **Direct sound** level and mute are shared between both models. In Room Simulation, the direct sound follows the source position and distance. Leave the fader at −∞ dB if you have a separate dry track. Direct gain is independent of Reverb gain. Solo more than one component to hear the combination. Muting a component clears its solo.
+4. On **Decay**, select **Physical**. The preview shows the calculated targets. The gray timing controls retain your manual values. Change wall materials or dimensions, then select **Manual** to recover your settings.
+5. Click **A → B** to copy your current sound, select **B**, then try **Creative → Evolution**. Increase Decay above and add Sway. Switch between A and B during a sustained sound. The mix and routing stay fixed. **Creative changes** lists settings you can reset independently of the shared Decay controls.
+6. Select **Stereo pair** or **Ambisonic**. SpatVerb switches to Diffuse Field and preserves your mono room. Click the output format for **Routing**. Match Ambisonic order and normalization to the input and decoder. Keep monitor levels low for the ACN test, which clears the tail and temporarily replaces the output.
+
+[Decay](../results/v10/decay.png) · [Room plan](../results/v10/room.png) · [Elevation](../results/v10/height.png) · [Materials](../results/v10/materials.png) · [Creative](../results/v10/creative.png)
+
+All five gain faders show **−∞ dB** at the bottom. Input gain at −∞ stops new sound entering the plugin and lets the existing tail decay. Reverb gain at −∞ silences the reflections and tail while leaving direct sound unchanged.
+
+## Floating panels
+
+Click the Sound Components summary for [Mix](../results/v10/mix.png) or the output format for [Routing](../results/v10/routing.png). Both panels show help at the bottom when you click an underlined name. Routing also lets you change the input signal and stop the ACN test.
+
+[Find a control](../results/v10/find.png), [Presets](../results/v10/presets.png) and [Creative changes](../results/v10/changes.png) open over the same workspace. Choose **Close**, press **Escape** or click the dimmed background to return to your place. Edits take effect immediately. Selecting a search result takes you to its control.
+
+## Saving and comparing
+
+The host stores the current sound and routing. The editor keeps its last tabs, comparison slots and up to 100 undoable edits in the plugin instance. Recalling a project resets the comparison slots, editor undo history and temporary solos. The host has its own automation and undo history. Freeze holds live audio only during playback. It cannot restore a previously playing tail from disk.
+
+A/B compares room settings, decay, texture, motion and spatial shaping. Both slots share the input format, output configuration, model, input direction in onset, network preference, levels, mutes, solos and Freeze. Comparison applies parameter changes without loading processor state. Switching tabs or workspaces alone sends no parameter changes.
+
+The earlier Shared return opens in Diffuse Field. Room Send and Room Insert map to Room Simulation. On recall of an old insert, the wet percentage is split between direct gain and reverb gain, with silence represented by a mute. Finite gain ranges and rounding can limit exact agreement. Automation of the retired Insert wet parameter is not converted. Keep a copy of any earlier project before resaving.
+
+## Reproducing the checks
+
+After building the Release targets, run the following from the project root. The workspace host check creates its own test tone. The other host suites require the listening assets and dependencies described in the [build guide](../README.md) and [format guide](formats.md).
+
+~~~powershell
+ctest --test-dir build/win -C Release --output-on-failure
+python tools/check_ux.py
+build/win/Release/editor_check.exe results/v10
+pwsh -File tools/host.ps1 -WorkspaceOnly
+pwsh -File tools/host.ps1 -FormatsOnly
+pwsh -File tools/host.ps1
+~~~
+
+The editor test checks shared settings, independent tab memory, navigation without host writes, drag gestures, comparison, undo, preset scopes, project recall and component isolation. It compares two running tails sample by sample across navigation and an identical A/B switch. The browser checks cover the offline design study.
+
+- [REAPER automation](../results/v10/automation.json) checks saved gain and mute envelopes on the isolated direct signal in both models.
+- [Format results](../results/v10/host.json) cover orders 1–5, stereo and mono sum, EAR HOA pass-through and IEM binaural renders. The five Ambisonic impulse comparisons had peak errors below 0.00000006 against the reference.
+- [Room and spatial results](../results/v10/rooms/host.json) include early-only, combined components, materials, motion and legacy projects. The combined direct and reverb test uses unity component levels.
+
+These are Windows render and editor checks. Listening quality, physical loudspeaker playback, full EAR Scene delivery and other hosts still need evaluation.

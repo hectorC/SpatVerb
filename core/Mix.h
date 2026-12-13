@@ -36,4 +36,7 @@ struct Ramp {
     }
 };
 inline float gain(float db) {return std::pow(10.f,db/20.f);}
+// The bottom step of each level fader is silence. EQ cuts remain finite.
+inline constexpr float gainFloor=-60.f;
+inline float faderGain(float db) {return db<=gainFloor?0.f:gain(db);}
 }

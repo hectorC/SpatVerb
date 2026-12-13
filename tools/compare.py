@@ -4,7 +4,7 @@ import numpy as np
 from scipy.io import wavfile
 lab=Path(sys.argv[1])
 onset_only="--onset" in sys.argv[2:]
-out=Path("results/v9" if onset_only else "results/v5")
+out=Path("results/v10" if onset_only else "results/v10/rooms")
 out.mkdir(exist_ok=True,parents=True)
 log=(lab/"fixture.log").read_text()
 assert "width 36 36" in log and "EAR failed" not in log
@@ -38,6 +38,8 @@ for name,k,pre in fixtures+[("onset",16,0),("evolution",16,0)]+[(n,16,0) for n i
     if name=="acoustics": args+="--materials 1 4 2 6 6 3 4".split()
     subprocess.run(["build/win/Release/probe.exe",lab/"ref.in",lab/"ref.out","48000","1.8",str(pre),"-12",str(k),"127",*args],check=True)
     ref=np.fromfile(lab/"ref.out","f").reshape(-1,k)[:len(y)]
+    # The direct and reverb paths now both run at unity instead of a 50/50 crossfade.
+    if name=="roomInsert": ref*=2
     diff=np.max(abs(ref-y[:,:k]))
     print(name,"error",diff,"peak",np.max(abs(y)))
     assert diff<1e-6 and not np.any(y[:,k:]) and np.any(y)

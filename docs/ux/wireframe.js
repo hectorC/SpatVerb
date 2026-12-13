@@ -19,6 +19,7 @@ const roomHint=()=>isSpatial(s)?'Choose Channel 1 or Mono sum to use Room Simula
 const options=(labels,value)=>labels.map((name,i)=>`<option value="${i}" ${i===value?'selected':''}>${name}</option>`).join('');
 function valueOf(id,value=s[id]){
   const q=params[id];
+  if(atFloor(id,value))return '−∞ dB';
   if(id==='roomMode'&&isSpatial(s))return modelName(s);
   if(id==='tailModel'&&!hasRoom(s))return 'Manual';
   return q.options?q.options[value]:q.toggle?value?'On':'Off':fmt(value)+' '+q.unit;
@@ -146,16 +147,24 @@ function outputWarning(m){
     return `No output. All six surfaces absorb 100% of the sound. ${jump('rearMat','Review materials')}`;
   }
   if(m.solo.length){
-    const input=m.status.direct==='Input muted';
-    const reverb=Object.values(m.status).includes('Reverb muted');
-    if(input&&reverb)return `Both input and reverb are muted for this solo. ${jump('mute','Review mutes')}`;
-    if(input)return `Mute input blocks the soloed direct sound. ${jump('mute','Review input mute')}`;
-    if(reverb)return `Mute reverb blocks the soloed sound. ${jump('silence','Review reverb mute')}`;
+    const input=m.status.direct==='Input off';
+    const reverb=Object.values(m.status).includes('Reverb off');
+    if(input&&reverb)return `Input and reverb are off for this solo. ${jump('mute','Review mutes')}`;
+    if(input)return `Check input gain and mute for the soloed direct sound. ${jump('mute','Review input mute')}`;
+    if(reverb)return `Check reverb gain and mute for the soloed sound. ${jump('silence','Review reverb mute')}`;
   }
   return '';
 }
-function gainShortcut(name,gain,muted){
-  return btn(`${name} <b>${muted?'Muted':fmt(gain)+' dB'}</b>`,`data-panel="mix" class="gain ${muted?'muted':''}"`);
+function displayGainFloors(scope){
+  for(const box of scope.querySelectorAll('input[type=number][data-id]')){
+    const id=box.dataset.id;
+    if(!params[id].fader)continue;
+    box.placeholder='−∞';
+    if(atFloor(id,s[id]))box.value='';
+  }
+}
+function gainShortcut(name,id,muted){
+  return btn(`${name} <b>${muted?'Muted':valueOf(id)}</b>`,`data-panel="mix" class="gain ${muted?'muted':''}"`);
 }
 function mainState(dragging=false){
   document.body.dataset.view=view;
@@ -176,6 +185,7 @@ function mainState(dragging=false){
     <div class="monitor">${m.solo.length?btn('Clear solos','data-action="clearSolo"'):'<small>Sound components</small>'}
       ${link('mix',`<b>${m.summary}</b>`)}</div>`;
   if(!dragging)drawComponents(m);
+  displayGainFloors($('components'));
   $('tabs').innerHTML=Object.keys(groups[view]).map(t=>{
     const lock=tabEnabled(t)?'':`disabled title="${roomHint()}"`;
     return btn(t,`data-tab="${t}" aria-pressed="${tab===t}" ${lock}`);
@@ -183,7 +193,7 @@ function mainState(dragging=false){
   const warning=outputWarning(m);
   const notice=$('notice');
   if(notice.innerHTML!==warning)notice.innerHTML=warning;
-  $('bottom').innerHTML=`${gainShortcut('Input',s.trim,s.mute)}${gainShortcut('Reverb',s.wet,s.silence)}
+  $('bottom').innerHTML=`${gainShortcut('Input','trim',s.mute)}${gainShortcut('Reverb','wet',s.silence)}
     ${link('mix','Open mix')}${btn(s.freeze?'Tail frozen':'Freeze tail',`data-id="freeze" class="toggle" aria-description="${s.freeze?'Release to resume decay and apply the targets':'Hold the current tail'}" aria-pressed="${!!s.freeze}"`)}
     <button disabled title="Audio commands require the real plugin">Clear tail</button>`;
   $('feedback').textContent=message;
@@ -242,12 +252,13 @@ function showPanel(key){
   } else if(key==='guide'){
     content.innerHTML=h('Two views of one sound')+p('Workspace and section buttons only change what you see. All gains, times and routing are shared. Select any control name for help. Type exact values in the number boxes.')+
       h('Try the transition')+p('Load the Dialogue room example. In Acoustic, choose Materials and replace both curtains with plaster. Watch the decay targets. In Creative, open Evolution and raise Decay above. Switch back. Creative changes lets you inspect or reset the edits.')+
-      h('Build the sound')+p('Diffuse Field creates late reverb alone. Room Simulation adds early reflections and optional direct sound. Unmute Direct sound to include it. Mute and Solo each work independently of the faders. Solo more than one component to hear that combination. Changing models clears solos.')+
+      h('Build the sound')+p('Raise Direct sound to mix the original signal with the tail in either model. Room Simulation also adds early reflections. Solo more than one component to hear that combination. Changing models clears solos.')+
       h('Choose decay')+p('Both workspaces share the same Decay tab. Physical follows room dimensions and materials. Manual lets you set the tail independently, even in Room Simulation.')+
       h('Try a spatial input')+p('With Room Simulation active, open Input and choose Ambisonic. Acoustic switches to Decay. Choose Channel 1 to restore the room tabs.')+
       h('Compare two settings')+p('A and B start identical. The arrow copies the current sound to the other slot. Routing, mix and Freeze remain common. Load example replaces both slots. Undo reverses edits.')+
       p('This local study does not process sound, change your plugin or save settings. Reload to start over.');
   }
+  displayGainFloors(content);
   const feedback=$('panelFeedback');
   feedback.hidden=!content.querySelector('[data-help]');
   feedback.textContent='';
@@ -333,7 +344,7 @@ document.addEventListener('change',e=>{
     t.value='';lastSection={};
     tab='Decay';render();
   }else if(id&&t.type!=='range'){
-    if(t.value===''){t.value=s[id];return}
+    if(t.value===''){t.value=atFloor(id,s[id])?'':s[id];return}
     const q=params[id];
     const val=t.type==='number'?rnd(clamp(Number(t.value),q.min,q.max)):Number(t.value);
     patchParameter(id,val);
@@ -352,6 +363,10 @@ document.addEventListener('input',e=>{
   if(!t.dataset.started){stash();t.dataset.started='1'}
   const id=t.dataset.id;
   s[id]=Number(t.value);t.nextElementSibling.value=t.value;
+  if(atFloor(id,s[id])){
+    t.nextElementSibling.value='';
+    if(id.endsWith('Db'))s[id.slice(0,-2)+'Solo']=0;
+  }
   message=params[id].label+' · '+valueOf(id);
   mainState(true);preview();
 });

@@ -136,7 +136,7 @@ try {
     for(const f of faces){edit(f+'Mat',0);edit(f+'Wall',100)}
     tabTo('Room');click('#notice [data-jump=rearMat]');
     check(tab==='Materials'&&document.activeElement.dataset.id==='rearMat','Review absorbing surfaces');
-    press('directMute');noWarning('Direct still audible');
+    edit('directDb',-12);noWarning('Direct still audible');
     edit('example','dialogue');
     const before=JSON.stringify(s),undoCount=undo.length;
     const target=estimate(s).bands[1];
@@ -200,10 +200,10 @@ try {
     edit('input',0);check(hasRoom(s)&&s.leftMat===4,'Restore mono room');
     click('#close');
     const summary=()=>monitor(s).summary;
-    check(summary()==='Early + late'&&s.directMute&&!available('directSolo',s),'Direct starts muted');
+    check(summary()==='Early + late'&&!s.directMute&&s.directDb===-60&&!available('directSolo',s),'Direct fader starts at silence');
     check(!/Room Send|Room Insert|Shared return|From room/i.test(document.body.innerText),'Legacy vocabulary');
     const oldLate=s.lateDb,oldWet=s.wet;
-    press('directMute');edit('directDb',-9);edit('earlyDb',-8);
+    edit('directDb',-9);edit('earlyDb',-8);
     check(summary()==='All three'&&s.lateDb===oldLate&&s.wet===oldWet,'Independent gains');
     press('earlySolo');check(summary()==='Early only','Solo early');
     press('lateSolo');check(summary()==='Early + late','Combined solos');
@@ -213,15 +213,18 @@ try {
     switchTo('Creative');switchTo('Acoustic');
     check(summary()==='Direct only','Workspace preserved solo');
     edit('roomMode',0);
-    check(!hasRoom(s)&&summary()==='Late only'&&!s.directSolo,'Diffuse field clears hidden solos');
-    check(!document.querySelector('[data-id=directDb]')&&!document.querySelector('[data-id=earlyDb]'),'No room components in diffuse model');
+    check(!hasRoom(s)&&summary()==='Direct + late'&&!s.directSolo,'Diffuse Field clears solos and keeps direct sound');
+    check(document.querySelector('[data-id=directDb]:enabled')&&!document.querySelector('[data-id=earlyDb]'),'Only early reflections require a room');
     const slider=document.querySelector('input[type=range][data-id=lateDb]');
     slider.value=-4;
     slider.dispatchEvent(new Event('input',{bubbles:true}));
     check(slider.isConnected&&s.lateDb===-4,'Gain slider survives drag');
     slider.dispatchEvent(new Event('change',{bubbles:true}));
+    press('directSolo');check(summary()==='Direct only','Diffuse direct solo');
+    press('lateSolo');check(summary()==='Direct + late','Diffuse combined solos');
+    press('directMute');check(!s.directSolo&&summary()==='Late only','Diffuse mute cancels direct solo');
     press('lateMute');check(summary()==='All silent','Diffuse mute');noWarning('Intentional diffuse mute');
-    press('lateMute');edit('roomMode',1);
+    press('lateMute');press('directMute');edit('roomMode',1);
     check(s.directDb===-9&&s.earlyDb===-8&&s.lateDb===-4&&summary()==='All three','Model preserves gains');
     click('[data-panel=mix]');press('silence');check(summary()==='Direct only','Master reverb mute');
     press('silence');click('#close');
@@ -229,7 +232,7 @@ try {
     check(linked(s)&&s.rt===10,'Physical preserves manual settings');
     press('earlySolo');
     click('[data-panel=routing]');edit('input',3);
-    check(!linked(s)&&summary()==='Late only'&&!s.earlySolo,'Spatial mode ignores saved room');
+    check(!linked(s)&&summary()==='Direct + late'&&!s.earlySolo,'Spatial mode ignores saved room');
     edit('input',0);click('#close');
     check(linked(s)&&summary()==='All three','Spatial override restores room');
     edit('tailModel',0);
@@ -244,7 +247,7 @@ try {
     click('#close');
     // Verify every proposed control with its dependencies enabled.
     for(const id of ids){
-        s={...defaults,roomMode:1,directMute:0,bias:50,colour:1,sway:30,expansion:1,hoa:id==='memory'?1:0};
+        s={...defaults,roomMode:1,directMute:0,directDb:-6,bias:50,colour:1,sway:30,expansion:1,hoa:id==='memory'?1:0};
         go(id);
         const scope=dialog.open?dialog:document.querySelector('main');
         verifyHelpTriggers(scope);
@@ -252,6 +255,24 @@ try {
         check(scope.querySelector('[data-id="'+target+'"]:not(:disabled)'),'Unreachable '+id);
     }
     closePanel();
+    edit('example','dialogue');
+    function checkFloor(id){
+        edit(id,-60);
+        const box=document.querySelector('input[type=number][data-id="'+id+'"]');
+        check(box.value===''&&box.placeholder==='−∞'&&valueOf(id)==='−∞ dB','Silent value for '+id);
+        edit(id,-59.99);
+        check(valueOf(id)==='-59.99 dB','First finite step for '+id);
+        edit(id,-60);
+    }
+    for(const part of ['direct','early','late']){
+        checkFloor(part+'Db');
+        check(!available(part+'Solo',s)&&monitor(s).status[part]==='Off','Silent component '+part);
+    }
+    check(summary()==='All silent','All component gains down');
+    click('[data-panel=mix]');
+    checkFloor('trim');checkFloor('wet');
+    check([...$('bottom').querySelectorAll('.gain b')].every(b=>b.textContent==='−∞ dB'),'Mix shortcuts');
+    click('#close');
     edit('example','defaults');
     check(JSON.stringify(s)===JSON.stringify(defaults),'Factory defaults');
     verifyDiffuseTabs();

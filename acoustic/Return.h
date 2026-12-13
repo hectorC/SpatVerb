@@ -68,7 +68,8 @@ class Return {
     Excitation send;
     Shape shape;
     Room room;
-    Ramp dryInput,wetGate;
+    Ramp dryInput,wetGate,fieldMono,fieldSpatial;
+    const Frame front=bearing({1,0,0});
     std::vector<Frame> reflections;
     std::array<Ramp,maxChannels> level,encode;
     Ramp input,wet,density,spatial,memory,injection;
@@ -120,7 +121,12 @@ public:
             p.preMs=model.preMs;
             p.buildupMs=model.buildupMs;
         }
-        dryInput.set(p.mute?0.f:gain(p.inputDb),fresh?0:int(fs*.015));
+        float inputGain=p.mute?0.f:faderGain(p.inputDb);
+        dryInput.set(inputGain,fresh?0:int(fs*.015));
+        // Match the positioned path's fade when switching reverb models.
+        int directRamp=fresh?0:int(fs*.02);
+        fieldMono.set(!p.spatial && p.room.mode==0?p.room.directGain():0.f,directRamp);
+        fieldSpatial.set(p.spatial?p.room.directGain():0.f,directRamp);
         wetGate.set(p.muteWet?0.f:1.f,fresh?0:int(fs*.02));
         int slow=fresh?0:int(fs*.08),fast=fresh?0:int(fs*.015);
         p.lines=linesFor(p.width,p.lines);
@@ -133,9 +139,9 @@ public:
         }
         rooms[active].configure(p);
         if(cross) rooms[other].configure(p);
-        input.set(p.mute||p.freeze?0.f:gain(p.inputDb),fast);
+        input.set(p.freeze?0.f:inputGain,fast);
         injection.set(p.freeze?0.f:1.f,fast);
-        wet.set(gain(p.wetDb),fast);
+        wet.set(faderGain(p.wetDb),fast);
         spatial.set(p.spatial?1.f:0.f,fast);
         density.set(p.diffusion,slow);
         memory.set(p.memory,slow);
@@ -186,12 +192,16 @@ public:
         }
         for(int i=0;i<maxChannels;++i) y[i]+=early[i]*mem;
         float mix=1;
-        auto direct=room.process(y,src[0],x*dryInput.next(),mix);
+        float dry=dryInput.next();
+        auto direct=room.process(y,src[0],x*dry,mix);
+        float mono=x*dry*fieldMono.next(),spatialGain=dry*fieldSpatial.next();
         shape.process(y);
         float w=wet.next()*mix*wetGate.next();
         for(int i=0;i<maxChannels;++i) {
             float factor=level[i].next();
-            y[i]=y[i]*(w*factor)+direct[i]*factor;
+            y[i]=y[i]*(w*factor)+(direct[i]+mono*front[i])*factor;
+            // StereoEncoder and incoming ACN already use the output normalization.
+            if(spatialGain!=0) y[i]+=safe(channels[i])*spatialGain;
             if(!std::isfinite(y[i])) {++faults;clear();return {};}
         }
         return y;

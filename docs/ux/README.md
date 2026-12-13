@@ -4,7 +4,7 @@
 
 **Acoustic and Creative are two views of the same sound.** Switching views changes the questions the editor puts first. It never selects a preset, changes routing, resets a value, releases Freeze or touches the tail.
 
-This is a design proposal for review. The browser simulates control relationships and calculates room targets locally. It has no audio connection, host automation, live meters or persistent project state. SpatVerb itself remains at v0.9.
+This page documents the design study for the [native 0.10 editor](../workspaces.md). The browser simulates control relationships and calculates room targets locally. It has no audio connection, automation, meters or project storage.
 
 ## A five-minute review
 
@@ -16,8 +16,8 @@ This is a design proposal for review. The browser simulates control relationship
 | Same room | Switch to **Creative → Evolution**. Set Decay above to 1.5× and Sway angle to 40°. Switch back. | The previous Acoustic section returns. **Creative changes** lists the edits. Reset them and use Undo to recover them. |
 | Same room | Under **Creative → Decay**, select Manual, enter 10 s and enable **Multiply time ×4**. Switch to **Acoustic → Decay**. | Both views show the same 40 s mid target. Physical recovers the estimate. Returning to Manual recalls 40 s. |
 | Ambisonic field | Open Acoustic, then Creative. | The input fixes the model to Diffuse Field. Only Decay is available in Acoustic. All Creative tabs remain available. |
-| Dialogue room | Unmute Direct sound and set it to −9 dB. Solo Early reflections, then also solo Late reverb. | The two solos combine. Neither operation moves the faders. Clear solos to hear all three. |
-| Same room | Choose Diffuse Field, then Room Simulation. Try the same transition by selecting Stereo pair and then Channel 1. | Only the late component remains in Diffuse Field. The room recovers its settings, including the direct level and mute. Temporary solos clear on a model change. |
+| Dialogue room | Raise Direct sound to −9 dB. Solo Early reflections, then also solo Late reverb. | The two solos combine. Neither operation moves the faders. Clear solos to hear all three. |
+| Same room | Choose Diffuse Field, then Room Simulation. Try the same transition by selecting Stereo pair and then Channel 1. | Direct sound and Late reverb remain available in Diffuse Field. Both models share the direct level and mute. Temporary solos clear on a model change. |
 
 **SpatVerb opens on Acoustic → Decay** using the **v0.9 defaults** of Diffuse Field, Manual, channel 1, third order, SN3D and 32 lines. **Load example** replaces both comparison slots in the prototype. **Dialogue room** opens a room with physical decay and a pair of side curtains. **Rising room** illustrates a hybrid with seven creative edits. Examples are review aids and do not add factory presets.
 
@@ -27,7 +27,7 @@ This is a design proposal for review. The browser simulates control relationship
 |---|---|---|
 | What am I trying to do? | Acoustic / Creative | Change navigation only. Both workspaces open on Decay the first time you visit them. Each remembers its last available tab until you load another example. |
 | What arrives on this track? | Input signal | Channel 1, Mono sum, Stereo pair or Ambisonic. Check the two pins before summing. Match ACN order and normalization for Ambisonic input. |
-| What generates the sound? | Reverb model | Diffuse Field generates a tail without geometry. Room Simulation adds positioned reflections and an optional direct path. Spatial inputs use Diffuse Field and retain the last mono choice. |
+| What generates the sound? | Reverb model | Diffuse Field combines an optional direct signal with the tail. Room Simulation adds early reflections and positions the direct sound. Spatial inputs use Diffuse Field and retain the last mono choice. |
 | What sets the tail length? | Decay source | Physical derives decay and timing from the room. Manual is available in both models and keeps its own stored values. |
 | Which parts reach the output? | Sound components | Direct sound, Early reflections and Late reverb have independent gains and mutes. Solo isolates one or more parts temporarily. |
 
@@ -36,8 +36,8 @@ A mixer working on a film can use Acoustic to set a short, natural decay on an e
 ### Shared frame
 
 - **Top** holds tail and surface presets, scoped resets, Undo and A/B. Input and output format open Routing. The reverb model selector is separate. Sound components summarizes the active paths and opens the master Mix controls.
-- **Sound components** stays visible in both workspaces. Direct sound starts muted at 0 dB. Early reflections start at −12 dB and Late reverb at 0 dB. All three faders span −60 to +6 dB. Reverb gain trims the early and late paths together. It leaves direct sound alone.
-- **Mute and Solo** leave gains intact. Muting a part clears its own solo. Unmute a part before soloing it. Multiple solos combine. **Clear solos** appears above the component summary while any solo is active. Changing the effective model clears solos to avoid hidden selections. Available gains and mutes persist across changes. In Diffuse Field, only Late reverb is available and a solo would be redundant.
+- **Sound components** stays visible in both workspaces. Direct sound starts at −∞ dB with Mute off. Early reflections start at −12 dB and Late reverb at 0 dB. All three faders span −60 to +6 dB. The bottom stop on all three faders and on Input and Reverb gain is −∞ dB. Turning Input down completely stops new sound entering the reverb and lets the existing tail decay. Reverb gain trims the early and late paths together. It leaves direct sound alone.
+- **Mute and Solo** leave gains intact. Muting a part clears its own solo. Unmute a part before soloing it. Multiple solos combine. **Clear solos** appears above the component summary while any solo is active. Changing the effective model clears solos to avoid hidden selections. Available gains and mutes persist across changes. In Diffuse Field, you can solo Direct sound and Late reverb. Raise a component above silence to enable its solo.
 - **Acoustic tabs** start with Decay. In Diffuse Field, Room, Materials, Position and Reflections stay visible in gray and cannot be selected. Switching to Diffuse Field from any of them selects Decay, including when stereo or Ambisonic input forces the switch. Restoring Room Simulation enables those tabs and keeps the current selection. Creative navigation stays independent.
 - **Centre** holds the current workspace. The right pane explains the result with a plan or decay targets. Narrow windows stack the preview below the controls. Keep the signal path and monitoring controls reachable when the eventual plugin editor scrolls.
 - **Bottom** keeps gain values, Mix, Freeze, Clear tail, help and meter positions together. The wireframe deliberately disables audio-only commands. The proposed shipping editor should keep emergency Clear tail and Stop test accessible even in a small window.
@@ -95,14 +95,12 @@ The [inventory](inventory.md) assigns a primary home, label, range, default, dep
 
 ## Implementation boundary
 
-The source audit covers all 73 current host parameters. The prototype replaces the complementary wet percentage with independent levels, reuses the model selector with two choices, and adds direct gain, direct mute and three solo states. This gives 77 entries in the review index. Solo is temporary monitoring state. The production DSP still needs independent direct gain, component monitoring and late trim in Diffuse Field. No plugin state migration is implemented here.
+The native editor and browser share 74 host parameters and three temporary solos. Only the active sound is stored in the host project. Undo, workspace navigation and the second comparison slot belong to the current plugin instance. Project recall resets comparisons and solo monitoring.
 
-For the future DSP, map the current Shared Return to Diffuse Field and both Room Send and Room Insert to Room Simulation. To preserve an existing wet fraction w, scale the direct path by 1 − w and the combined reverb by w, handling zero with a mute. Review range limits before migration. These legacy terms belong only in compatibility and DAW routing notes. A Natural–Abstract macro and an integrated speaker decoder remain outside this review. The final artwork, type, colours and window dimensions remain open.
-
-After review, implement a read-only view model first. Subscribe to the existing state and compute eligibility and readouts without writing host values. Replace navigation and bindings next, then add compound gestures, comparison slots and search. A view change must make zero host writes, trigger no automation gestures and leave a running tail sample-identical. Do not implement A/B with processor state recall, which currently clears the engine. Real-time automation, screen reader navigation, focus at minimum editor size, host undo, live audio and DAW recall still need plugin-level validation.
+The VST3 uses a fixed monitoring area and scrolls the parameter section. Mix, Routing, search and preset tools replace the centre pane while open. The prototype’s example loader, review guide and browser-only prompts stay in the browser. See the [native guide](../workspaces.md) for the validation record and limitations.
 
 ## Maintenance
 
-Run `python tools/check_ux.py` from the repository root for the source audit and headless browser checks. Set the CHROME environment variable if needed. The browser test exercises all 77 proposed controls, independent component gains, feedback and warning actions, layout stability during parameter help, Freeze, Solo and Mute, switching, material estimates, position changes, manual recall, input bypass, reset, undo and A/B. It cannot verify live DSP behaviour.
+Run `python tools/check_ux.py` from the repository root for the source audit and headless browser checks. Set the CHROME environment variable if needed. The browser test exercises all 77 controls, independent component gains, feedback and warning actions, layout stability during parameter help, Freeze, Solo and Mute, switching, material estimates, position changes, manual recall, input bypass, reset, undo and A/B. It cannot verify live DSP behaviour.
 
-Edit the proposed names and explanations in [the inventory generator](../../tools/ux_inventory.py). Run `python tools/ux_inventory.py` to refresh the Markdown and JavaScript catalogue from the actual JUCE layout and material table. The illustrative dependencies and time estimates in [model.js](model.js) mirror the current engine. The production editor should use the C++ source of truth.
+Edit the control names and explanations in [the inventory generator](../../tools/ux_inventory.py). Run `python tools/ux_inventory.py` to refresh the Markdown, JavaScript and native C++ catalogues from the actual JUCE layout and material table. The illustrative dependencies and time estimates in [model.js](model.js) mirror the current engine. The native editor uses the C++ room model and host parameter values.

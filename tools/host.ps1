@@ -1,4 +1,4 @@
-param([switch]$OnsetOnly,[switch]$FormatsOnly,[string]$Reaper = "C:\Program Files\REAPER (x64)\reaper.exe")
+param([switch]$WorkspaceOnly,[switch]$OnsetOnly,[switch]$FormatsOnly,[string]$Reaper = "C:\Program Files\REAPER (x64)\reaper.exe")
 $ErrorActionPreference="Stop"
 $root=(Resolve-Path "$PSScriptRoot/..").Path
 Set-Location $root
@@ -13,8 +13,13 @@ $paths="$folder;$common\IEM;$common\ear-production-suite;$lab\decoders"
 if ($FormatsOnly) {
     $paths+=";$env:ProgramFiles\Steinberg\VSTPlugins\IEM"
 }
-Copy-Item results/pulse.wav,results/dry.wav,results/Orbit-in-RAW-HOA16-DO-NOT-PLAY.wav -Destination $lab
-python -c "import numpy as np;from scipy.io import wavfile as w;import sys;y=w.read('results/IDs-RAW-HOA16-DO-NOT-PLAY.wav')[1];[w.write(sys.argv[1]+'/ids'+str(k)+'.wav',48000,y[:,:k]) for k in (4,16)]" $lab
+if ($WorkspaceOnly) {
+    $paths=$folder
+    python tools/workspace.py $lab --prepare
+} else {
+    Copy-Item results/pulse.wav,results/dry.wav,results/Orbit-in-RAW-HOA16-DO-NOT-PLAY.wav -Destination $lab
+    python -c "import numpy as np;from scipy.io import wavfile as w;import sys;y=w.read('results/IDs-RAW-HOA16-DO-NOT-PLAY.wav')[1];[w.write(sys.argv[1]+'/ids'+str(k)+'.wav',48000,y[:,:k]) for k in (4,16)]" $lab
+}
 if ($LASTEXITCODE) {throw 'Test audio missing'}
 @"
 [REAPER]
@@ -34,6 +39,16 @@ function Invoke-LabReaper([string]$command) {
     if(!$process.WaitForExit(180000)){throw "Lab process $($process.Id) timed out"}
 }
 Write-Output $lab
+if ($WorkspaceOnly) {
+    Invoke-LabReaper "-new `"$root\tools\workspace.lua`""
+    Get-Content "$lab/workspace.log"
+    if (!(Select-String -Quiet '^done' "$lab/workspace.log")) {throw 'Workspace fixture failed'}
+    Invoke-LabReaper "-renderproject `"$lab\automation.rpp`""
+    Invoke-LabReaper "-renderproject `"$lab\roomAutomation.rpp`""
+    python tools/workspace.py $lab
+    if ($LASTEXITCODE) {throw 'Automation comparison failed'}
+    return
+}
 if ($FormatsOnly) {
     python tools/formats.py $lab --prepare
     if ($LASTEXITCODE) {throw 'Input generation failed'}

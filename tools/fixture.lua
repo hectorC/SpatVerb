@@ -42,7 +42,7 @@ local function save(name)
   r.Main_SaveProjectEx(0,root.."/"..name..".rpp",8)
 end
 local _,mode=r.TrackFX_GetParamName(t,fx,31)
-if not mode:find("Room mode") then
+if not mode:find("Reverb model") then
   log("Unexpected plugin revision",mode)
   save("wrongVersion")
   file:close()
@@ -52,6 +52,7 @@ end
 local defaults={}
 for i=31,54 do defaults[i]=r.TrackFX_GetParamNormalized(t,fx,i) end
 local function room(name,values)
+  r.TrackFX_SetParamNormalized(t,fx,73,values[73] or 1)
   for i=31,54 do r.TrackFX_SetParamNormalized(t,fx,i,values[i] or defaults[i]) end
   if name then save(name) end
 end
@@ -75,15 +76,17 @@ for j,v in ipairs(evolution) do
 end
 save("evolution")
 for j,v in ipairs(original) do r.TrackFX_SetParamNormalized(t,fx,57+j,v) end
-room("roomSend",{[31]=.5})
+room("roomSend",{[31]=1})
 r.TrackFX_SetParamNormalized(t,fx,66,1)
 for i,m in ipairs({4,2,6,6,3,4}) do r.TrackFX_SetParamNormalized(t,fx,66+i,m/7) end
 save("acoustics")
 for i=66,72 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
-room("earlyOnly",{[31]=.5,[36]=1})
-room("roomInsert",{[31]=1,[32]=.5})
+room("earlyOnly",{[31]=1,[36]=1})
+-- Direct gain spans -60 to +6 dB with the centre at -12 dB.
+local unity=(60/66)^(math.log(.5)/math.log(48/66))
+room("roomInsert",{[31]=1,[73]=0,[32]=unity})
 room("wetInsert",{[31]=1})
-room("roomFull",{[31]=.5,[37]=.8,[38]=1,[44]=.75,[53]=.8})
+room("roomFull",{[31]=1,[37]=.8,[38]=1,[44]=.75,[53]=.8})
 room(nil,{})
 space({80,80,90,30,25,-20,1,3,-9,45,30,-60})
 save("spatial")
@@ -173,17 +176,17 @@ for _,name in ipairs({"BinauralDecoder","sparta_ambiBIN"}) do
     end
     save(name)
     if name=="BinauralDecoder" then
-      room("iemRoom",{[31]=.5})
-      room("iemEarly",{[31]=.5,[36]=1})
-      room("iemFirst",{[31]=.5,[36]=1,[38]=0})
-      room("iemThird",{[31]=.5,[36]=1,[38]=1})
-      room("iemSourceLeft",{[31]=1,[32]=.85,[44]=.75})
-      room("iemSourceRight",{[31]=1,[32]=.85,[44]=.25})
-      room("iemMemory",{[31]=.5,[36]=1,[37]=1})
-      room("iemHard",{[31]=.5,[36]=1,[38]=1,[39]=.08,[49]=.08,[50]=.08,[51]=.08,[52]=.08,[53]=.08,[54]=.08})
-      room("iemSoft",{[31]=.5,[36]=1,[38]=1,[39]=.8,[49]=.8,[50]=.8,[51]=.8,[52]=.8,[53]=.8,[54]=.8})
-      room("iemSmall",{[31]=.5,[36]=1,[40]=.22,[41]=.2,[42]=.14})
-      room("iemLarge",{[31]=.5,[36]=1,[40]=.72,[41]=.64,[42]=.54})
+      room("iemRoom",{[31]=1})
+      room("iemEarly",{[31]=1,[36]=1})
+      room("iemFirst",{[31]=1,[36]=1,[38]=0})
+      room("iemThird",{[31]=1,[36]=1,[38]=1})
+      room("iemSourceLeft",{[31]=1,[73]=0,[32]=.5,[44]=.75})
+      room("iemSourceRight",{[31]=1,[73]=0,[32]=.5,[44]=.25})
+      room("iemMemory",{[31]=1,[36]=1,[37]=1})
+      room("iemHard",{[31]=1,[36]=1,[38]=1,[39]=.08,[49]=.08,[50]=.08,[51]=.08,[52]=.08,[53]=.08,[54]=.08})
+      room("iemSoft",{[31]=1,[36]=1,[38]=1,[39]=.8,[49]=.8,[50]=.8,[51]=.8,[52]=.8,[53]=.8,[54]=.8})
+      room("iemSmall",{[31]=1,[36]=1,[40]=.22,[41]=.2,[42]=.14})
+      room("iemLarge",{[31]=1,[36]=1,[40]=.72,[41]=.64,[42]=.54})
       room(nil,{})
       for _,example in ipairs({
         {"frontal",{0}},{"left",{100,100,90}},{"right",{100,100,-90}},

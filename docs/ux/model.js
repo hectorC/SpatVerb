@@ -33,9 +33,11 @@ const rnd=x=>Math.round(x*100)/100;
 const isSpatial=s=>Boolean(s.hoa || s.source===2);
 const hasRoom=s=>!isSpatial(s) && s.roomMode===1;
 const linked=s=>hasRoom(s) && s.tailModel===1;
+const atFloor=(id,value)=>params[id].fader && value===params[id].min;
 function available(id,s){
   const r=hasRoom(s);
-  return Boolean(({always:true,mono:!isSpatial(s),spatial:isSpatial(s),room:r,solo:r&&!s[id.replace('Solo','Mute')],
+  return Boolean(({always:true,mono:!isSpatial(s),spatial:isSpatial(s),room:r,
+    solo:(id!=='earlySolo'||r)&&!atFloor(id.replace('Solo','Db'),s[id.replace('Solo','Db')])&&!s[id.replace('Solo','Mute')],
     manual:!linked(s),custom:r&&!s[id.replace('Wall','Mat')],early:r&&!s.earlyMute,
     bias:s.bias,motion:s.motion,colour:s.colour,expansion:s.expansion,sway:s.sway})[params[id].rule]);
 }
@@ -45,7 +47,7 @@ const channels=s=>(s.order+2)**2;
 const inputNames=['Channel 1','Mono sum (L + R) / 2','Stereo pair ±30°','Ambisonic'];
 const inputName=s=>inputNames[s.hoa?3:s.source];
 const modelName=s=>params.roomMode.options[Number(hasRoom(s))];
-const soloed=s=>hasRoom(s)?Object.keys(parts).filter(k=>s[k+'Solo']):[];
+const soloed=s=>Object.keys(parts).filter(k=>s[k+'Solo']&&available(k+'Solo',s));
 // Resolve the monitor selection without changing any stored gain or mute.
 function monitor(s){
   const room=hasRoom(s),solo=soloed(s);
@@ -53,11 +55,12 @@ function monitor(s){
   const status={};
   for(const key of Object.keys(parts)){
     const direct=key==='direct';
-    if(!room&&key!=='late')status[key]='Unavailable';
+    if(!room&&key==='early')status[key]='Unavailable';
     else if(s[key+'Mute'])status[key]='Muted';
+    else if(atFloor(key+'Db',s[key+'Db']))status[key]='Off';
     else if(solo.length&&!solo.includes(key))status[key]='Excluded by solo';
-    else if(direct&&s.mute)status[key]='Input muted';
-    else if(!direct&&s.silence)status[key]='Reverb muted';
+    else if(direct&&(s.mute||atFloor('trim',s.trim)))status[key]='Input off';
+    else if(!direct&&(s.silence||atFloor('wet',s.wet)))status[key]='Reverb off';
     else if(!direct&&absorbed&&(linked(s)||(key==='early'&&!s.roomMemory)))status[key]='Absorbed';
     else status[key]=solo.length?'Solo':'On';
   }
@@ -70,7 +73,7 @@ function nextSetting(s,id,value){
   const next=id==='input'?changeInput(s,value):{...s,[id]:value};
   // Auditions are local to the model. Never let a hidden solo suppress the tail.
   if(hasRoom(s)!==hasRoom(next))for(const k of Object.keys(parts))next[k+'Solo']=0;
-  for(const k of Object.keys(parts))if(next[k+'Mute'])next[k+'Solo']=0;
+  for(const k of Object.keys(parts))if(!available(k+'Solo',next))next[k+'Solo']=0;
   return next;
 }
 const coeff=(s,f)=>Object.values(materials)[s[f+'Mat']].length?

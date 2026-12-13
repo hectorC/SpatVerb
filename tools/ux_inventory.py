@@ -1,4 +1,4 @@
-"""Build the v0.10 review catalogue directly from the v0.9 JUCE layout."""
+"""Generate native editor text and the review catalogue from the JUCE layout."""
 from pathlib import Path
 import re, json, sys
 
@@ -28,12 +28,12 @@ for call in re.findall(r'^\s*(number\(.*?\);|list\.add\(.*?\);)',src,re.S|re.M):
             choices,d=re.search(r'StringArray{([^}]*)},(\d+)',call).groups()
             host[i]=dict(old=name,options=re.findall(r'"([^"]+)"',choices),d=int(d))
     if 'withAutomatable(false)' in call: host[i]['fixed']=True
-assert len(host)==73 and list(host)[66]=='tailModel'
+assert len(host)==74 and list(host)[66]=='tailModel'
 assert {i for i,p in host.items() if p.get('fixed')}=={'size','roomMode'}
 
 # Availability rules drive both the wireframe and the inventory.
 rules=dict(always='Always',mono='Channel 1 or mono sum',spatial='Stereo pair or Ambisonic',
-    room='Room Simulation with mono input',retired='Replaced in the prototype',
+    room='Room Simulation with mono input',
     manual='Manual decay, including when Room is bypassed',custom='Active room and Custom on this face',
     early='Active room with early reflections on',bias='Focus amount above zero',
     motion='Diffusion motion above zero',colour='Vertical tone on',
@@ -47,7 +47,7 @@ def group(where,rows):
 group('Routing',"""
 source|Input signal|always|Choose mono, stereo or Ambisonic audio. Mono sum combines left and right, so sounds with opposite polarity can cancel.
 hoa|Input signal · Ambisonic|always|Use an Ambisonic mix as the input to Diffuse Field. Match the order and normalization to your mix and decoder.
-roomMode|Reverb model|mono|Diffuse Field creates a reverb tail. Room Simulation adds early reflections and lets you position the direct sound.
+roomMode|Reverb model|mono|Both models let you mix direct sound with the reverb tail. Room Simulation adds early reflections and lets you position the source.
 order|Ambisonic order|always|Higher orders give you finer control over direction and use more channels. Match the order to your decoder.
 norm|Normalization|always|Match SN3D or N3D to the Ambisonic input and decoder. A mismatch changes the balance between channels.
 size|Preferred network|always|Higher settings can make the tail denser and use more CPU. Changing this setting fades out the current tail.
@@ -60,7 +60,8 @@ mute|Mute input|always|Mute the incoming sound, including the direct signal. Use
 silence|Mute reverb|always|Mute the early reflections and tail while the reverb keeps running. You can still hear the direct sound.
 """)
 group('Sound components',"""
-roomWet|Independent levels|retired|Use separate levels for the direct sound, early reflections and reverb tail.
+directDb|Direct sound gain|always|Raise this fader to add the original sound. In Diffuse Field, mono is centred in front, stereo is at ±30° and Ambisonic input keeps its directions.
+directMute|Mute direct sound|always|Mute the original sound without changing its level. Use this when you already have the dry signal in your mix.
 earlyDb|Early reflection gain|room|Adjust the level of the first reflections and the source direction cue. Raise it to hear more of the room around the source.
 earlyMute|Mute early reflections|room|Mute the early reflections and the source direction cue. The room can still determine how long the tail lasts.
 lateDb|Late reverb gain|always|Adjust the level of the reverb tail. In Room Simulation, use it to balance the tail against the early reflections.
@@ -133,7 +134,7 @@ def desc(p):
     return fmt(p['min'])+' to '+fmt(p['max'])+' '+p['unit'],fmt(p['d'])+' '+p['unit']
 md=['# SpatVerb 0.10 · Parameter inventory','',
     '[Open the interactive wireframe](index.html) · [Read the design decisions](README.md)','',
-    'These are the 73 controls in the v0.9 host layout, in host order. Names in the proposed column are editor labels. The two input rows share one selector. Ranges and defaults in the host table describe v0.9. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the proposed editor. Muting and Freeze can also suspend audible changes.','']
+    'These are the 74 controls in the v0.10 host layout, in host order. The editor labels are shared by the VST3 and the prototype. The two input rows share one selector. Ranges and defaults in the host table describe v0.10. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the editor. Muting and Freeze can also suspend audible changes.','']
 for n,(i,p) in enumerate(host.items()):
     assert 'label' in p,i
     if 'min' in p:
@@ -141,30 +142,27 @@ for n,(i,p) in enumerate(host.items()):
         p['unit']=unit[1].replace('deg','°') if unit else '×'
     if n in (0,19,31,40,55,66,67):
         md+=['## '+{0:'Input, output and network',19:'Wet field',31:'Room and balance',40:'Geometry and absorption',55:'Texture and evolution',66:'Decay source',67:'Materials'}[n],'',
-            '| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |',
+            '| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |',
             '|---|---|---|---|---|---|---|---|']
     limits,d=desc(p)
+    if p.get('unit')=='dB' and p['min']==-60:
+        p['fader']=True
+        limits=f"−60 to +{fmt(p['max'])} dB (minimum is silence)"
+        if p['d']==p['min']: d='−∞ dB'
     md+=['| '+' | '.join([f'\x60{i}\x60',p['old'],p['label'],p['where'],limits,d,p['when'],p['help']])+' |']
     if n+1 in (19,31,40,55,66,67):md+=['']
-# Keep the installed contract above distinct from the proposed editor below.
-prototype={i:p.copy() for i,p in host.items() if i!='roomWet'}
-prototype['roomMode'].update(options=['Diffuse Field','Room Simulation'],where='Signal path')
-prototype['tailModel'].update(options=['Manual','Physical'])
-md+=['','## Proposed sound controls','',
-     'The prototype combines both positioned room paths into **Room Simulation**. **Diffuse Field** has only the late component. The decay selector uses **Manual** and **Physical**. The old wet percentage is absent. Early and late gains keep their ranges. Late gain and mute now apply in both models.','',
-     'These five additions exist only in the design study. Solo is temporary monitoring state.','',
+prototype={i:p.copy() for i,p in host.items()}
+prototype['roomMode'].update(where='Signal path')
+md+=['','## Monitoring controls','',
+     'The three solo buttons are temporary and are excluded from host automation and saved sessions.','',
      '| Working ID | Label | Range | Default | Availability | Purpose |','|---|---|---|---|---|---|']
 for i,label,helptext in [
-    ('directDb','Direct sound gain','Adjust the level of the original sound at the source position. Raise it to bring the source forward in the mix.'),
-    ('directMute','Mute direct sound','Mute the direct sound while keeping the reflections and tail. Use this when you already have the dry signal in your mix.'),
     ('directSolo','Solo direct sound','Listen to the direct sound on its own to check the source position and level.'),
     ('earlySolo','Solo early reflections','Listen to the early reflections on their own to check their timing, direction and tone.'),
     ('lateSolo','Solo late reverb','Listen to the reverb tail on its own to judge its length and texture.')]:
-    shape=dict(min=-60,max=6,d=0,unit='dB') if i=='directDb' else dict(toggle=True,d=int(i=='directMute'))
-    p=dict(label=label,old='Prototype only',where='Sound components',rule='room',
-           when=rules['room'],help=helptext,**shape)
-    if i.endswith('Solo'):
-        p.update(rule='solo',when='Room Simulation, component unmuted')
+    p=dict(label=label,old='Monitor only',where='Sound components',rule='solo',
+           when={'directSolo':'Direct sound raised and unmuted','earlySolo':'Room Simulation, early reflections raised and unmuted',
+                 'lateSolo':'Late reverb raised and unmuted'}[i],help=helptext,toggle=True,d=0)
     prototype[i]=p
     md.append('| '+' | '.join([i,label,*desc(p),p['when'],helptext])+' |')
 def output(name,body):
@@ -172,6 +170,14 @@ def output(name,body):
     if '--check' in sys.argv:
         if path.read_text(encoding='utf8')!=body: raise SystemExit(f'Out of date: {name}')
     else: path.write_text(body,encoding='utf8')
+# Compile the same labels, help and dependencies into the standalone VST3.
+native=['// Generated by tools/ux_inventory.py. Do not edit.','#pragma once',
+        'struct ParameterInfo { const char *id, *label, *section, *rule, *help, *unit, *hostName, *when; };',
+        'inline constexpr ParameterInfo catalogue[] = {']
+for i,p in prototype.items():
+    values=[i,p['label'],p['where'],p['rule'],p['help'],p.get('unit',''),p['old'],p['when']]
+    native.append('    {'+', '.join(json.dumps(v,ensure_ascii=False) for v in values)+'},')
+output('../../plugin/ParameterInfo.h','\n'.join(native+['};','']))
 output('inventory.md','\n'.join(md)+'\n')
-output('parameters.js','// Generated by tools/ux_inventory.py from the v0.9 layout.\nconst params = {\n'+',\n'.join('  '+json.dumps(i)+': '+json.dumps(p,ensure_ascii=False) for i,p in prototype.items())+'\n};\nconst materials = '+json.dumps(materials)+';\n')
+output('parameters.js','// Generated by tools/ux_inventory.py from the v0.10 layout.\nconst params = {\n'+',\n'.join('  '+json.dumps(i)+': '+json.dumps(p,ensure_ascii=False) for i,p in prototype.items())+'\n};\nconst materials = '+json.dumps(materials)+';\n')
 print(f'Verified {len(host)} host IDs, {len(materials)} profiles and {len(prototype)} design controls')

@@ -6,9 +6,9 @@ import soundfile as sf
 from scipy.special import sph_harm_y
 from onset import sources,fs
 
-out=Path('results/v9')
+out=Path('results/v10')
 variants=['room1','room3','room5','orbit2','orbit3','orbit4','left','fold','pair']
-p=Path('build/v9').resolve()
+p=Path('build/v10').resolve()
 
 def plane(azimuth,elevation):
     # Independent real ACN/SN3D reference, with scipy's phase removed.

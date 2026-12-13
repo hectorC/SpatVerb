@@ -2,16 +2,16 @@
 
 [Open the interactive wireframe](index.html) · [Read the design decisions](README.md)
 
-These are the 73 controls in the v0.9 host layout, in host order. Names in the proposed column are editor labels. The two input rows share one selector. Ranges and defaults in the host table describe v0.9. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the proposed editor. Muting and Freeze can also suspend audible changes.
+These are the 74 controls in the v0.10 host layout, in host order. The editor labels are shared by the VST3 and the prototype. The two input rows share one selector. Ranges and defaults in the host table describe v0.10. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the editor. Muting and Freeze can also suspend audible changes.
 
 ## Input, output and network
 
-| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
 | `rt` | Decay RT60 (s) | Decay time | Decay | 0.15 to 20 s | 1.8 s | Manual decay, including when Room is bypassed | Set the time it takes the midrange of the tail to drop by 60 dB. Longer times let sounds overlap more. |
 | `pre` | Pre-delay (ms) | Pre-delay | Decay | 0 to 250 ms | 0 ms | Manual decay, including when Room is bypassed | Delay the tail to separate it from the original sound. At 0 ms, the tail typically starts about 19 ms after the input. |
-| `trim` | Input (dB) | Input gain | Mix | -60 to 12 dB | 0 dB | Always | Adjust the level going into SpatVerb. This affects the direct sound, early reflections and reverb tail together. |
-| `wet` | Wet (dB) | Reverb gain | Mix | -60 to 12 dB | -12 dB | Always | Adjust the early reflections and reverb tail together. The direct sound stays at the same level. |
+| `trim` | Input (dB) | Input gain | Mix | −60 to +12 dB (minimum is silence) | 0 dB | Always | Adjust the level going into SpatVerb. This affects the direct sound, early reflections and reverb tail together. |
+| `wet` | Wet (dB) | Reverb gain | Mix | −60 to +12 dB (minimum is silence) | -12 dB | Always | Adjust the early reflections and reverb tail together. The direct sound stays at the same level. |
 | `mute` | Mute input / keep tail | Mute input | Mix | Off / On | Off | Always | Mute the incoming sound, including the direct signal. Use this to hear the existing tail decay on its own. |
 | `order` | Output order | Ambisonic order | Routing | 1  /  4 ch / 2  /  9 ch / 3  /  16 ch / 4  /  25 ch / 5  /  36 ch | 3  /  16 ch | Always | Higher orders give you finer control over direction and use more channels. Match the order to your decoder. |
 | `norm` | ACN | Normalization | Routing | SN3D / N3D | SN3D | Always | Match SN3D or N3D to the Ambisonic input and decoder. A mismatch changes the balance between channels. |
@@ -30,7 +30,7 @@ These are the 73 controls in the v0.9 host layout, in host order. Names in the p
 
 ## Wet field
 
-| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
 | `envelopment` | Envelopment (%) | Envelopment | Creative / Space | 0 to 100 % | 100 % | Always | Lower this to emphasize reverb in front of the listener. At 100% the reverb can surround the listener evenly. |
 | `bias` | Directional bias (%) | Focus amount | Creative / Space | 0 to 100 % | 0 % | Always | Raise this to hear more reverb from one direction. Use azimuth and elevation to aim it. |
@@ -47,13 +47,13 @@ These are the 73 controls in the v0.9 host layout, in host order. Names in the p
 
 ## Room and balance
 
-| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
-| `roomMode` | Room mode | Reverb model | Routing | Shared return / Room Send / Room Insert | Shared return | Channel 1 or mono sum | Diffuse Field creates a reverb tail. Room Simulation adds early reflections and lets you position the direct sound. |
-| `roomWet` | Insert wet (%) | Independent levels | Sound components | 0 to 100 % | 100 % | Replaced in the prototype | Use separate levels for the direct sound, early reflections and reverb tail. |
-| `earlyDb` | Early gain (dB) | Early reflection gain | Sound components | -60 to 6 dB | -12 dB | Room Simulation with mono input | Adjust the level of the first reflections and the source direction cue. Raise it to hear more of the room around the source. |
+| `roomMode` | Reverb model | Reverb model | Routing | Diffuse Field / Room Simulation | Diffuse Field | Channel 1 or mono sum | Both models let you mix direct sound with the reverb tail. Room Simulation adds early reflections and lets you position the source. |
+| `directDb` | Direct sound gain (dB) | Direct sound gain | Sound components | −60 to +6 dB (minimum is silence) | −∞ dB | Always | Raise this fader to add the original sound. In Diffuse Field, mono is centred in front, stereo is at ±30° and Ambisonic input keeps its directions. |
+| `earlyDb` | Early gain (dB) | Early reflection gain | Sound components | −60 to +6 dB (minimum is silence) | -12 dB | Room Simulation with mono input | Adjust the level of the first reflections and the source direction cue. Raise it to hear more of the room around the source. |
 | `earlyMute` | Mute early | Mute early reflections | Sound components | Off / On | Off | Room Simulation with mono input | Mute the early reflections and the source direction cue. The room can still determine how long the tail lasts. |
-| `lateDb` | Late gain (dB) | Late reverb gain | Sound components | -60 to 6 dB | 0 dB | Always | Adjust the level of the reverb tail. In Room Simulation, use it to balance the tail against the early reflections. |
+| `lateDb` | Late gain (dB) | Late reverb gain | Sound components | −60 to +6 dB (minimum is silence) | 0 dB | Always | Adjust the level of the reverb tail. In Room Simulation, use it to balance the tail against the early reflections. |
 | `lateMute` | Mute late | Mute late reverb | Sound components | Off / On | Off | Always | Mute the tail while it continues to decay. Unmute to hear what remains. |
 | `roomMemory` | Directional memory (%) | Source direction cue | Acoustic / Reflections | 0 to 100 % | 0 % | Active room with early reflections on | Add short reflections from the direction of the source. Raise this to make the source easier to locate in the reverb. |
 | `bounces` | Reflections | Reflection depth | Acoustic / Reflections | First order (6) / Up to second (24) / Up to third (62) | Up to second (24) | Active room with early reflections on | Choose how many times sound can bounce on its way to the listener. More bounces give a denser pattern of reflections. |
@@ -61,7 +61,7 @@ These are the 73 controls in the v0.9 host layout, in host order. Names in the p
 
 ## Geometry and absorption
 
-| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
 | `length` | Length X (m) | Length | Acoustic / Room | 2 to 100 m | 12 m | Room Simulation with mono input | Set the distance from rear to front. Larger rooms tend to have later reflections and longer tails in Physical mode. |
 | `width` | Width Y (m) | Width | Acoustic / Room | 2 to 100 m | 9 m | Room Simulation with mono input | Set the distance from right to left. Larger rooms tend to have later reflections and longer tails in Physical mode. |
@@ -81,7 +81,7 @@ These are the 73 controls in the v0.9 host layout, in host order. Names in the p
 
 ## Texture and evolution
 
-| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
 | `buildup` | Buildup (ms) | Buildup | Decay | 0 to 500 ms | 0 ms | Manual decay, including when Room is bypassed | Set how gradually the reverb builds after each sound. Longer times give the tail a softer start. |
 | `texture` | Texture / grain (%) | Grain | Creative / Texture | 0 to 100 % | 0 % | Always | Make individual echoes in the tail more distinct. High settings can produce audible repeats on speech and percussion. |
@@ -97,13 +97,13 @@ These are the 73 controls in the v0.9 host layout, in host order. Names in the p
 
 ## Decay source
 
-| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
-| `tailModel` | Late decay | Decay source | Decay | Manual / From room | Manual | Room Simulation with mono input | Physical uses room size and materials to set decay, pre-delay and buildup. Manual restores your own settings. |
+| `tailModel` | Late decay | Decay source | Decay | Manual / Physical | Manual | Room Simulation with mono input | Physical uses room size and materials to set decay, pre-delay and buildup. Manual restores your own settings. |
 
 ## Materials
 
-| Host ID | Current label | Proposed label | Location | Range or choices | Default | Available when | Purpose |
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
 | `rearMat` | Rear material | Rear material | Acoustic / Materials | Custom / Concrete / Glass / Wood / Plaster / Carpet / Curtain / Acoustic panel | Custom | Room Simulation with mono input | Choose a material for the rear wall. Softer finishes usually reflect less treble and can shorten the tail in Physical mode. |
 | `frontMat` | Front material | Front material | Acoustic / Materials | Custom / Concrete / Glass / Wood / Plaster / Carpet / Curtain / Acoustic panel | Custom | Room Simulation with mono input | Choose a material for the front wall. Softer finishes usually reflect less treble and can shorten the tail in Physical mode. |
@@ -111,17 +111,14 @@ These are the 73 controls in the v0.9 host layout, in host order. Names in the p
 | `leftMat` | Left material | Left material | Acoustic / Materials | Custom / Concrete / Glass / Wood / Plaster / Carpet / Curtain / Acoustic panel | Custom | Room Simulation with mono input | Choose a material for the left wall. Softer finishes usually reflect less treble and can shorten the tail in Physical mode. |
 | `floorMat` | Floor material | Floor material | Acoustic / Materials | Custom / Concrete / Glass / Wood / Plaster / Carpet / Curtain / Acoustic panel | Custom | Room Simulation with mono input | Choose a material for the floor. Softer finishes usually reflect less treble and can shorten the tail in Physical mode. |
 | `ceilingMat` | Ceiling material | Ceiling material | Acoustic / Materials | Custom / Concrete / Glass / Wood / Plaster / Carpet / Curtain / Acoustic panel | Custom | Room Simulation with mono input | Choose a material for the ceiling. Softer finishes usually reflect less treble and can shorten the tail in Physical mode. |
+| `directMute` | Mute direct sound | Mute direct sound | Sound components | Off / On | Off | Always | Mute the original sound without changing its level. Use this when you already have the dry signal in your mix. |
 
-## Proposed sound controls
+## Monitoring controls
 
-The prototype combines both positioned room paths into **Room Simulation**. **Diffuse Field** has only the late component. The decay selector uses **Manual** and **Physical**. The old wet percentage is absent. Early and late gains keep their ranges. Late gain and mute now apply in both models.
-
-These five additions exist only in the design study. Solo is temporary monitoring state.
+The three solo buttons are temporary and are excluded from host automation and saved sessions.
 
 | Working ID | Label | Range | Default | Availability | Purpose |
 |---|---|---|---|---|---|
-| directDb | Direct sound gain | -60 to 6 dB | 0 dB | Room Simulation with mono input | Adjust the level of the original sound at the source position. Raise it to bring the source forward in the mix. |
-| directMute | Mute direct sound | Off / On | On | Room Simulation with mono input | Mute the direct sound while keeping the reflections and tail. Use this when you already have the dry signal in your mix. |
-| directSolo | Solo direct sound | Off / On | Off | Room Simulation, component unmuted | Listen to the direct sound on its own to check the source position and level. |
-| earlySolo | Solo early reflections | Off / On | Off | Room Simulation, component unmuted | Listen to the early reflections on their own to check their timing, direction and tone. |
-| lateSolo | Solo late reverb | Off / On | Off | Room Simulation, component unmuted | Listen to the reverb tail on its own to judge its length and texture. |
+| directSolo | Solo direct sound | Off / On | Off | Direct sound raised and unmuted | Listen to the direct sound on its own to check the source position and level. |
+| earlySolo | Solo early reflections | Off / On | Off | Room Simulation, early reflections raised and unmuted | Listen to the early reflections on their own to check their timing, direction and tone. |
+| lateSolo | Solo late reverb | Off / On | Off | Late reverb raised and unmuted | Listen to the reverb tail on its own to judge its length and texture. |

@@ -1,16 +1,20 @@
-# SpatVerb 0.9.0 · Windows preview
+# SpatVerb 0.10.0 · Windows preview
 
-**0.10 design review** · [Try the Acoustic and Creative wireframes](docs/ux/index.html) · [Workspace architecture](docs/ux/README.md) · [Parameter inventory](docs/ux/inventory.md)
+[Windows VST3 bundle](results/SpatVerb-0.10.0-win64.zip) · [Single-file VST3](results/0.10.0/SpatVerb.vst3) · [Native editor](results/v10/decay.png) · [Listening and test guide](docs/workspaces.md)
 
-The offline wireframes share one set of controls and have no audio connection. The following links are for the working 0.9 plugin.
+**Acoustic** and **Creative** open on the same Decay controls. Choose **Room Simulation** with a mono input to position a source and listener. Use **Diffuse Field** with mono, stereo or Ambisonic input. Raise **Direct sound** from −∞ dB to add the original signal in either model. Direct sound, early reflections and late reverb have separate levels, mutes and temporary solos. Click an underlined name for help.
+
+The output is Ambisonic. Connect a matching decoder before listening. Click the output format to check order, normalization, active channels and network size. The default is third-order ACN/SN3D.
+
+[Offline UX prototype](docs/ux/index.html) · [Workspace architecture](docs/ux/README.md) · [Parameter inventory](docs/ux/inventory.md)
+
+## Previous listening tests
+
+The following guides describe their original versions. Some names and controls have changed.
 
 [Headphone comparison](results/v9/listen.html) · [Formats and tests](docs/formats.md) · [Return controls](results/v9/formats.png) · [ACN pin map](results/v9/channels.csv)
 
 **Return → Output order** now supports orders 1–5 for mono, stereo and matching Ambisonic input. Third order remains the default. Select **Stereo pair** under **Input** to preserve both sides of a stereo send. The output is Ambisonic and needs a matching decoder.
-
-[Windows VST3 bundle](results/SpatVerb-0.9.0-win64.zip) · [Single-file VST3](results/0.9.0/SpatVerb.vst3)
-
-## Previous listening tests
 
 [Headphone comparison](results/v8/listen.html) · [Room model and measurements](docs/acoustics.md) · [Room controls](results/v8/room.png) · [Surface controls](results/v8/surfaces.png)
 
@@ -79,7 +83,7 @@ $archive=(Resolve-Path build/JUCE.zip).Path.Replace('\','/')
 cmake --preset win "-DJUCE_URL=$archive"
 ~~~
 
-For host validation install REAPER, EAR HOA, IEM BinauralDecoder and SPARTA ambiBIN. The script creates an isolated REAPER configuration in build, copies the local plugin scan cache and SPARTA decoder there if available, and generates and renders fresh projects. Allow time for a first scan. An absent suite skips its test. The 0.3 and 0.4 listening pages require IEM. See results/v5/host.json for actual coverage. Supply your own pluginval executable on PATH. Run both builds and the original report and orbit generators first.
+For host validation install REAPER, EAR HOA, IEM BinauralDecoder and SPARTA ambiBIN. The script creates an isolated REAPER configuration in build, copies the local plugin scan cache and SPARTA decoder there if available, and generates and renders fresh projects. Allow time for a first scan. An absent suite skips its test. The 0.3 and 0.4 listening pages require IEM. See results/v10/rooms/host.json and results/v10/host.json for coverage. Supply your own pluginval executable on PATH. Run both builds and the original report and orbit generators first.
 
 ~~~powershell
 $vst=(Resolve-Path build/win/SpatVerb_artefacts/Release/VST3/SpatVerb.vst3).Path
@@ -92,13 +96,14 @@ python tools/space.py
 build/headless/Release/probe.exe space-profile | Set-Content results/v3/profile.csv -Encoding utf8NoBOM
 pwsh -File tools/host.ps1
 build/headless/Release/probe.exe profile | Set-Content results/v5/profile.csv -Encoding utf8NoBOM
-python tools/space_listen.py results/v5
-python tools/room_listen.py
+pwsh -File tools/host.ps1 -FormatsOnly
+pwsh -File tools/host.ps1 -WorkspaceOnly
+python tools/check_ux.py
 ~~~
 
 ## Install locally
 
-Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **5 / 36 ch** under **Return → Output order**. The following commands are for a fresh per-user install.
+Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **0.10** beside SpatVerb and the **Acoustic** and **Creative** buttons. The following commands are for a fresh per-user install.
 
 ~~~powershell
 $dir=Join-Path $env:LOCALAPPDATA 'Programs/Common/VST3'
