@@ -4,7 +4,7 @@
 
 **Acoustic and Creative are two views of the same sound.** Switching views changes the questions the editor puts first. It never selects a preset, changes routing, resets a value, releases Freeze or touches the tail.
 
-This page documents the design study for the [native 0.10 editor](../workspaces.md). The browser simulates control relationships and calculates room targets locally. It has no audio connection, automation, meters or project storage.
+This page documents the design study that informed the [native editor](../workspaces.md). The browser simulates control relationships and calculates room targets locally. It has no audio connection, automation, meters or project storage.
 
 ## A five-minute review
 

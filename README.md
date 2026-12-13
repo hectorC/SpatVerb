@@ -1,12 +1,18 @@
-# SpatVerb 0.10.0 · Windows preview
+# SpatVerb 0.11.0 · Windows preview
 
-[Windows VST3 bundle](results/SpatVerb-0.10.0-win64.zip) · [Single-file VST3](results/0.10.0/SpatVerb.vst3) · [Native editor](results/v10/decay.png) · [Listening and test guide](docs/workspaces.md)
+[Windows VST3 bundle](results/SpatVerb-0.11.0-win64.zip) · [Single-file VST3](results/0.11.0/SpatVerb.vst3) · [Native editor](results/v11/meters.png) · [Listening and test guide](docs/workspaces.md)
 
 **Acoustic** and **Creative** open on the same Decay controls. Choose **Room Simulation** with a mono input to position a source and listener. Use **Diffuse Field** with mono, stereo or Ambisonic input. Raise **Direct sound** from −∞ dB to add the original signal in either model. Direct sound, early reflections and late reverb have separate levels, mutes and temporary solos. Click an underlined name for help.
 
 The output is Ambisonic. Connect a matching decoder before listening. Click the output format to check order, normalization, active channels and network size. The default is third-order ACN/SN3D.
 
 [Offline UX prototype](docs/ux/index.html) · [Workspace architecture](docs/ux/README.md) · [Parameter inventory](docs/ux/inventory.md)
+
+### New in 0.11
+
+Shift-drag a slider for fine adjustments. Double-click its track to restore the default, or click the number to type a value. The five gain faders have a 0 dB mark and more travel around normal mixing levels. The two peak meters show the highest sample across the active input and output channels. The host saves the window size for each instance.
+
+[Interaction guide](docs/workspaces.md#editing-controls) · [Compact editor](results/v11/small.png) · [Peak meters](results/v11/meters.png)
 
 ## Previous listening tests
 
@@ -103,7 +109,7 @@ python tools/check_ux.py
 
 ## Install locally
 
-Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **0.10** beside SpatVerb and the **Acoustic** and **Creative** buttons. The following commands are for a fresh per-user install.
+Close the host before replacing plugin files. **If upgrading**, back up SpatVerb.vst3 outside all plugin search paths. Replace an existing single file with the single-file VST3, or a bundle with the unzipped bundle. Keep just one copy in the search paths. REAPER can prefer the old copy when both are present. Rescan VST3 and check for **0.11** beside SpatVerb and the **Acoustic** and **Creative** buttons. The following commands are for a fresh per-user install.
 
 ~~~powershell
 $dir=Join-Path $env:LOCALAPPDATA 'Programs/Common/VST3'

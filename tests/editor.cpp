@@ -80,11 +80,12 @@ int main(int argc,char** argv) {
     CHECK(button("lateSolo")->isEnabled() && button("Monitor")->getButtonText().startsWith("Late only"));
     CHECK(std::abs(slider("high")->getValue()-.42)<.001);
     auto original=state();
+    auto initialBounds=panel->getLocalBounds();
     click("help-pre");
     CHECK(findControl<Label>(*panel,"Help")->getText().contains("19 ms"));
     snapshot("decay");
-    auto pointerEvent=[](Component* receiver,Point<float> point){
-        return MouseEvent(Desktop::getInstance().getMainMouseSource(),point,ModifierKeys::leftButtonModifier,
+    auto pointerEvent=[](Component* receiver,Point<float> point,int mods=ModifierKeys::leftButtonModifier){
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(),point,ModifierKeys(mods),
                           1,0,0,0,0,receiver,receiver,Time::getCurrentTime(),point,Time::getCurrentTime(),1,true);
     };
     {
@@ -97,6 +98,7 @@ int main(int argc,char** argv) {
         CHECK(backdrop && card && preview && mainHelp && panelHelp);
         auto helpBefore=mainHelp->getText();
         panel->setSize(800,650);
+        auto compactState=state();
         auto previewBounds=preview->getBounds();
         for(auto id:{"Monitor","Output","Find a control","Presets","Changes"}){
             click(id);
@@ -118,12 +120,63 @@ int main(int argc,char** argv) {
                 CHECK(search && search->isVisible());
                 search->onEscapeKey();
             }else CHECK(panel->keyPressed(KeyPress(KeyPress::escapeKey)));
-            CHECK(!backdrop->isVisible() && mainHelp->getText()==helpBefore && original==state());
+            CHECK(!backdrop->isVisible() && mainHelp->getText()==helpBefore && compactState==state());
         }
         click("Find a control");click("find-wet");
         CHECK(backdrop->isVisible() && panelHelp->getText().contains("direct sound"));
         click("Close");
-        panel->setSize(980,780);
+        panel.reset();
+        panel.reset(processor->createEditor());
+        CHECK(panel->getWidth()==800 && panel->getHeight()==650);
+        panel->setSize(950,710);
+        auto resized=state();
+        recall(compactState);
+        CHECK(panel->getWidth()==800 && panel->getHeight()==650);
+        recall(resized);
+        CHECK(panel->getWidth()==jmin(950,initialBounds.getWidth()) && panel->getHeight()==jmin(710,initialBounds.getHeight()));
+        panel->setSize(initialBounds.getWidth(),initialBounds.getHeight());
+    }
+    {
+        for(auto id:{"trim","wet","directDb","earlyDb","lateDb"}){
+            auto* s=slider(id);
+            CHECK(std::abs(s->valueToProportionOfLength(0)-.78)<1.e-6);
+            for(int i=0;i<=100;++i){
+                auto fraction=i*.01;
+                CHECK(std::abs(s->valueToProportionOfLength(s->proportionOfLengthToValue(fraction))-fraction)<1.e-6);
+            }
+            CHECK(s->getValueFromText("-inf")==-60 && s->getValueFromText(String::fromUTF8("−8,25 dB"))==-8.25);
+            CHECK(s->getValueFromText("typo")==s->getValue() && s->getValueFromText("95 dB")==s->getValue());
+        }
+        CHECK(slider("rt")->getValueFromText(" 2.35 s")==2.35);
+        CHECK(slider("rt")->getValueFromText("3 ms")==slider("rt")->getValue());
+        set("directDb",-59.99);
+        CHECK(button("directSolo")->isEnabled());
+        click("Undo");CHECK(slider("directDb")->getValue()==-60);
+        auto* fader=slider("lateDb");
+        auto dragFader=[&](bool fine){
+            auto e=pointerEvent(fader,{90,12},ModifierKeys::leftButtonModifier|(fine?ModifierKeys::shiftModifier:0));
+            fader->mouseDown(e);
+            fader->mouseDrag(e.withNewPosition(Point<float>{80,12}));
+            fader->mouseDrag(e.withNewPosition(Point<float>{60,12}));
+            fader->mouseUp(e);
+            return fader->getValue();
+        };
+        AutomationWatch edits;
+        for(auto* p:processor->getParameters()) p->addListener(&edits);
+        double normal=dragFader(false);
+        CHECK(normal< -1 && edits.starts==1 && edits.ends==1 && edits.writes==2);
+        for(auto* p:processor->getParameters()) p->removeListener(&edits);
+        click("Undo");CHECK(fader->getValue()==0);
+        double fine=dragFader(true);
+        CHECK(std::abs(fine-normal*.1)<.012);
+        fader->mouseDoubleClick(pointerEvent(fader,{31,10}));
+        CHECK(fader->getValue()==0);
+        fader->mouseWheelMove(pointerEvent(fader,{40,10},0),{0,1,false,false,false});
+        CHECK(fader->getValue()==0);
+        CHECK(fader->keyPressed(KeyPress(KeyPress::leftKey)) && fader->getValue()==-.5);
+        CHECK(fader->keyPressed(KeyPress(KeyPress::rightKey,ModifierKeys::shiftModifier,0)));
+        CHECK(std::abs(fader->getValue()+.4)<.001);
+        recall(original);
     }
     click("Creative");
     CHECK(button("Decay")->getToggleState());
@@ -154,16 +207,19 @@ int main(int argc,char** argv) {
     snapshot("room");
     auto* plan=findControl<Component>(*panel,"Room preview");
     CHECK(plan && plan->isVisible());
-    panel->createComponentSnapshot(panel->getLocalBounds());
+    auto planImage=plan->createComponentSnapshot(plan->getLocalBounds());
     auto event=[&](Point<float> point){return pointerEvent(plan,point);};
     AutomationWatch drag;
     for(auto* p:processor->getParameters()) p->addListener(&drag);
     float cx=plan->getWidth()*.5f;
-    // Source at 75% length, centred across the room. Drag to the rear right.
-    plan->mouseDown(event({cx,82.f}));
-    plan->mouseDrag(event({cx+20,135}));
-    plan->mouseDrag(event({cx+30,145}));
-    plan->mouseUp(event({cx+30,145}));
+    // Locate the source marker in the rendered plan, independent of display size.
+    int top=0;
+    while(top<planImage.getHeight() && planImage.getPixelAt(int(cx),top)!=Colour(0xff914a2c)) ++top;
+    CHECK(top<planImage.getHeight());
+    plan->mouseDown(event({cx,top+11.f}));
+    plan->mouseDrag(event({cx+20,top+50.f}));
+    plan->mouseDrag(event({cx+30,top+85.f}));
+    plan->mouseUp(event({cx+30,top+85.f}));
     for(auto* p:processor->getParameters()) p->removeListener(&drag);
     CHECK(drag.starts==2 && drag.ends==2 && drag.writes>=2);
     CHECK(slider("sx")->getValue()<50 && slider("sy")->getValue()<50);
@@ -222,8 +278,10 @@ int main(int argc,char** argv) {
     CHECK(!button("earlySolo")->getToggleState() && !button("lateSolo")->getToggleState());
     CHECK(slider("directDb")->getValue()==-6 && !button("directMute")->getToggleState());
     click("Mix");click("help-wet");snapshot("mix");click("Close");
-    for(int width:{800,980,1300}){
+    for(int width:{800,980,1300,1440}){
         panel->setSize(width,width==800?650:800);
+        auto* mainScroll=slider("rt")->findParentComponentOfClass<Viewport>();
+        CHECK(mainScroll && mainScroll->getViewedComponent()->getHeight()<=mainScroll->getViewHeight());
         for(auto id:{"source","roomMode","directDb","lateDb","freeze","Clear tail","Mix"}){
             auto* c=findControl<Component>(*panel,id);
             CHECK(c && c->getWidth()>0 && panel->getLocalBounds().contains(c->getBounds()));
@@ -297,6 +355,45 @@ int main(int argc,char** argv) {
     set("directDb",0);
     CHECK(button("Monitor")->getButtonText().startsWith("Direct + late"));
     auto mixed=impulse();
+    {
+        auto* meter=findControl<Component>(*panel,"Peak meters");
+        CHECK(meter && meter->getWidth()>=300);
+        auto countColour=[&](Colour colour){
+            auto image=meter->createComponentSnapshot(meter->getLocalBounds());
+            int count=0;
+            for(int i=0;i<image.getWidth();i++) for(int j=0;j<image.getHeight();j++)
+                if(image.getPixelAt(i,j)==colour) ++count;
+            return count;
+        };
+        // The JUCE timer thread schedules callbacks asynchronously, even in this headless test.
+        for(int i=0;i<50 && countColour(Colour(0xffbb382c))==0;i++){
+            Thread::sleep(20);
+            Timer::callPendingTimersSynchronously();
+        }
+        CHECK(countColour(Colour(0xff006f62))>500 && countColour(Colour(0xffbb382c))>10);
+        snapshot("overload");
+        for(int i=0;i<5;i++){
+            Thread::sleep(30);
+            Timer::callPendingTimersSynchronously();
+        }
+        CHECK(countColour(Colour(0xffbb382c))>10);
+        auto before=state();
+        meter->mouseDown(pointerEvent(meter,{10,10}));
+        CHECK(countColour(Colour(0xffbb382c))==0 && state()==before);
+        // A quieter input with a different output level should light both meters independently.
+        click("Acoustic");click("Decay");set("directDb",-9);set("pre",35);
+        panel.reset();panel.reset(processor->createEditor());
+        meter=findControl<Component>(*panel,"Peak meters");
+        processor->reset();x.clear();x.setSample(0,0,.62f);
+        processor->processBlock(x,midi);
+        for(int i=0;i<50 && countColour(Colour(0xff006f62))==0;i++){
+            Thread::sleep(20);
+            Timer::callPendingTimersSynchronously();
+        }
+        CHECK(countColour(Colour(0xff006f62))>500 && countColour(Colour(0xffbb382c))==0);
+        click("help-pre");snapshot("meters");
+        set("directDb",0);set("pre",0);
+    }
     click("directSolo");
     auto dry=impulse();
     CHECK(dry.getSample(0,0)==1 && dry.getSample(1,0)==0 && dry.getSample(2,0)==0);

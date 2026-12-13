@@ -27,5 +27,5 @@ for model,filename in [('Diffuse Field','automation.wav'),('Room Simulation','ro
         assert np.max(np.abs(blocks[:,:,0]-blocks[:,:,3]))<1.e-6
     report[model]={'direct_rms':levels.tolist(),'gain_change_db':float(change)}
 print(report)
-Path('results/v10').mkdir(parents=True,exist_ok=True)
-Path('results/v10/automation.json').write_text(json.dumps(report,indent=2))
+Path('results/v11').mkdir(parents=True,exist_ok=True)
+Path('results/v11/automation.json').write_text(json.dumps(report,indent=2))

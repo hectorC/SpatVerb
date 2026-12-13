@@ -26,6 +26,9 @@ struct Entry {
         return param && String(info.id)!="freeze" && (where=="Decay" || where.startsWith("Acoustic") || where.startsWith("Creative"));
     }
     bool creative() const {return String(info.section).startsWith("Creative");}
+    bool modified() const {
+        return param && param->convertFrom0to1(param->getValue())!=param->convertFrom0to1(param->getDefaultValue());
+    }
 };
 class Model {
 public:
@@ -75,7 +78,7 @@ public:
     }
     StringArray modified() const {
         StringArray result;
-        for(auto& [id,e]:entries) if(e.creative() && std::abs(e.param->getDefaultValue()-e.param->getValue())>1.e-5f) result.add(id);
+        for(auto& [id,e]:entries) if(e.creative() && e.modified()) result.add(id);
         return result;
     }
     bool inputOff() const {return get("mute") || get("trim")<=sv::gainFloor;}
@@ -128,7 +131,9 @@ class Actions {
     }
     void set(const String& id,float normalized,bool gesture=true) {
         auto* p=model.entries.at(id).param;
-        if(std::abs(p->getValue()-normalized)<1.e-7f) return;
+        // Compare snapped physical values. Near the bottom of a gain fader,
+        // a valid 0.01 dB step can be smaller than 1e-7 in host coordinates.
+        if(p->convertFrom0to1(p->getValue())==p->convertFrom0to1(normalized)) return;
         pending.before.emplace(id,p->getValue());
         if(gesture) p->beginChangeGesture();
         p->setValueNotifyingHost(normalized);

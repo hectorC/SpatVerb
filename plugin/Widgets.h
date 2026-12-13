@@ -49,7 +49,7 @@ inline MouseCursor helpCursor(){
     return MouseCursor(img,10,10);
 }
 struct Help : TextButton {
-    bool dim=false,onDark=false;
+    bool dim=false,onDark=false,modified=false;
     Help(const String& id,const String& name,const MouseCursor& cursor,Handler explain){
         setName("help-"+id);setTitle("Help for "+name);setButtonText(name);
         setMouseCursor(cursor);
@@ -59,17 +59,176 @@ struct Help : TextButton {
         g.setColour(onDark?(over||hasKeyboardFocus(false)?Colours::white:Colour(0xffcee1df)):
             over || hasKeyboardFocus(false)?green:dim?muted:ink);
         font(g,onDark?13.f:14.f,true);
-        g.drawFittedText(getButtonText(),getLocalBounds().reduced(1,0),Justification::centredLeft,1,.75f);
-        int w=jmin(getWidth()-2,GlyphArrangement::getStringWidthInt(g.getCurrentFont(),getButtonText()));
+        auto bounds=getLocalBounds().reduced(1,0);
+        if(modified) bounds.removeFromRight(12);
+        g.drawFittedText(getButtonText(),bounds,Justification::centredLeft,1,.75f);
+        int w=jmin(bounds.getWidth(),GlyphArrangement::getStringWidthInt(g.getCurrentFont(),getButtonText()));
         for(int x=1;x<w;x+=3) g.fillRect(x,getHeight()/2+(onDark?8:9),1,1);
+        if(modified){
+            g.setColour(onDark?Colour(0xffffcf81):dim?muted:amber);
+            g.fillEllipse(float(w+5),getHeight()*.5f-3,6.f,6.f);
+        }
     }
 };
+
+// This taper belongs to the editor only. DAW automation keeps the original parameter range.
+struct ParameterSlider final : Slider {
+    bool level=false,mutedPath=false;
+    float startX=0,lastX=0,travel=0;
+    double wheelRemainder=0;
+    ParameterSlider(){
+        setWantsKeyboardFocus(true);
+        setSliderSnapsToMousePosition(false);
+        setVelocityModeParameters(1,1,0,false);
+    }
+    double proportionOfLengthToValue(double x) override {
+        if(!level) return Slider::proportionOfLengthToValue(x);
+        if(x<.24) return jmap(x,0.,.24,getMinimum(),-24.);
+        if(x<.45) return jmap(x,.24,.45,-24.,-12.);
+        if(x<.78) return jmap(x,.45,.78,-12.,0.);
+        return jmap(x,.78,1.,0.,getMaximum());
+    }
+    double valueToProportionOfLength(double x) override {
+        if(!level) return Slider::valueToProportionOfLength(x);
+        if(x< -24.) return jmap(x,getMinimum(),-24.,0.,.24);
+        if(x< -12.) return jmap(x,-24.,-12.,.24,.45);
+        if(x<0.) return jmap(x,-12.,0.,.45,.78);
+        return jmap(x,0.,getMaximum(),.78,1.);
+    }
+    double parse(String input,const String& unit) const {
+        input=input.trim().replace(text("−"),"-").replaceCharacter(',','.');
+        if(input.endsWithIgnoreCase(unit)) input=input.dropLastCharacters(unit.length()).trimEnd();
+        if(level && (input.equalsIgnoreCase("-inf") || input==text("-∞"))) return getMinimum();
+        auto digits=(input.startsWithChar('+') || input.startsWithChar('-'))?input.substring(1):input;
+        if(!digits.containsAnyOf("0123456789") || !digits.containsOnly("0123456789.")
+            || digits.indexOfChar('.')!=digits.lastIndexOfChar('.')) return getValue();
+        double v=input.getDoubleValue();
+        return v>=getMinimum()-.00001 && v<=getMaximum()+.00001?v:getValue();
+    }
+    void mouseDown(const MouseEvent& e) override {
+        if(!isEnabled() || !e.mods.isLeftButtonDown()) return;
+        startX=lastX=e.position.x;
+        travel=0;
+        setMouseDragSensitivity(jmax(1,roundToInt(getPositionOfValue(getMaximum())-getPositionOfValue(getMinimum()))));
+        Slider::mouseDown(e);
+    }
+    void mouseDrag(const MouseEvent& e) override {
+        travel+=(e.position.x-lastX)*(e.mods.isShiftDown()?.1f:1.f);
+        lastX=e.position.x;
+        Slider::mouseDrag(e.withNewPosition(Point<float>{startX+travel,e.position.y}));
+    }
+    void nudge(int steps,bool fine){
+        double step=level?(fine?.1:.5):jmax(getInterval(),(getMaximum()-getMinimum())*(fine?.001:.01));
+        double v=jlimit(getMinimum(),getMaximum(),getValue()+step*steps);
+        if(v!=getValue()){
+            ScopedDragNotification gesture(*this);
+            setValue(v,sendNotificationSync);
+        }
+    }
+    void mouseWheelMove(const MouseEvent& e,const MouseWheelDetails& wheel) override {
+        // An unfocused fader must never hijack scrolling through a long list.
+        if(!isEnabled() || !hasKeyboardFocus(false) || e.mods.isAnyMouseButtonDown()){
+            Component::mouseWheelMove(e,wheel);
+            return;
+        }
+        if(wheel.isInertial || wheel.deltaY==0) return;
+        double motion=wheel.deltaY*(wheel.isReversed?-1.:1.);
+        if(motion*wheelRemainder<0) wheelRemainder=0;
+        wheelRemainder+=wheel.isSmooth?motion*10:(motion>0?1:-1);
+        int steps=int(wheelRemainder);
+        wheelRemainder-=steps;
+        if(steps) nudge(jlimit(-4,4,steps),e.mods.isShiftDown());
+    }
+    bool keyPressed(const KeyPress& key) override {
+        if(!isEnabled()) return false;
+        int k=key.getKeyCode();
+        if(k==KeyPress::returnKey){showTextBox();return true;}
+        if(k!=KeyPress::leftKey && k!=KeyPress::rightKey && k!=KeyPress::upKey && k!=KeyPress::downKey)
+            return Slider::keyPressed(key);
+        nudge(k==KeyPress::leftKey || k==KeyPress::downKey?-1:1,key.getModifiers().isShiftDown());
+        return true;
+    }
+    void paint(Graphics& g) override {
+        Slider::paint(g);
+        if(level){
+            int x=roundToInt(getPositionOfValue(0));
+            g.setColour(isEnabled()?ink:line);
+            g.fillRect(x-1,getHeight()/2-11,2,4);
+            g.fillRect(x-1,getHeight()/2+7,2,4);
+        }
+        if(hasKeyboardFocus(false)){
+            g.setColour(amber);
+            g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.6f),4.f,1.2f);
+        }
+    }
+};
+// Peak of the active channels, before input trim and after the final mix respectively.
+struct PeakMeters final : Component {
+    struct Channel {
+        float level=-100,peak=-100,hold=0;
+        bool over=false;
+        void update(float amplitude,float dt){
+            float db=Decibels::gainToDecibels(amplitude,-100.f);
+            level=jmax(db,level-30.f*dt);
+            hold=jmax(0.f,hold-dt);
+            if(db>=peak){peak=db;hold=1.f;}
+            else if(hold==0) peak=jmax(level,peak-24.f*dt);
+            over|=amplitude>=1.f;
+        }
+    } input,output;
+    double previousTime=0;
+    PeakMeters(){
+        setName("Peak meters");
+        setTitle("Input and output sample peaks in dBFS. Click to clear peak holds and overloads.");
+        setMouseCursor(MouseCursor::PointingHandCursor);
+    }
+    void update(float in,float out){
+        double now=Time::getMillisecondCounterHiRes();
+        float elapsed=float((now-previousTime)*.001);
+        previousTime=now;
+        if(in==0 && out==0 && input.peak<=-100 && output.peak<=-100) return;
+        input.update(in,elapsed);output.update(out,elapsed);
+        repaint();
+    }
+    void mouseDown(const MouseEvent&) override {
+        for(auto* c:{&input,&output}){c->over=false;c->peak=c->level;c->hold=0;}
+        repaint();
+    }
+    void paint(Graphics& g) override {
+        g.setColour(line);g.fillRect(0,6,1,getHeight()-12);
+        const int start=47,end=getWidth()-58;
+        auto x=[&](float db){return jmap(jlimit(-60.f,0.f,db),-60.f,0.f,float(start),float(end));};
+        auto red=Colour(0xffbb382c);
+        auto bar=[&](const Channel& c,const String& label,int y){
+            font(g,12,true);g.setColour(ink);
+            g.drawText(label,9,y-9,33,18,Justification::centredLeft);
+            g.setColour(line);g.fillRect(start,y-4,end-start,8);
+            auto fill=[&](float lo,float hi,Colour colour){
+                float w=x(jmin(hi,c.level))-x(lo);
+                if(w>0){g.setColour(colour);g.fillRect(x(lo),float(y-4),w,8.f);}
+            };
+            fill(-60,-6,green);fill(-6,-1,Colour(0xffd79521));fill(-1,0,red);
+            if(c.peak> -60){
+                g.setColour(ink);g.fillRect(roundToInt(x(c.peak))-1,y-6,2,12);
+            }
+            g.setColour(c.over?red:line);g.fillRoundedRectangle(float(end+5),float(y-4),5.f,8.f,1.f);
+            g.setColour(c.over?red:ink);
+            g.drawFittedText(c.peak<=-100?text("−∞"):String(c.peak,1),end+12,y-9,45,18,Justification::centredRight,1);
+        };
+        bar(input,"IN",13);bar(output,"OUT",32);
+        font(g,11);g.setColour(muted);
+        for(auto db:{-60,-48,-36,-24,-12,-6,0})
+            g.drawText(String(db),roundToInt(x(float(db)))-12,41,24,14,Justification::centred);
+        g.drawText("dBFS",end+12,41,45,14,Justification::centredRight);
+    }
+};
+
 struct Row : Component {
     Model& model;
     Actions& actions;
     const String id;
     Help help;
-    Slider slider;
+    ParameterSlider slider;
     ComboBox choice;
     TextButton toggle;
     Component* control=nullptr;
@@ -81,6 +240,7 @@ struct Row : Component {
         addAndMakeVisible(help);
         if(id=="source" || dynamic_cast<AudioParameterChoice*>(p)){
             control=&choice;
+            choice.setScrollWheelEnabled(false);
             if(id=="source") choice.addItemList({"Channel 1","Mono sum (L + R) / 2",text("Stereo pair ±30°"),"Ambisonic"},1);
             else choice.addItemList(static_cast<AudioParameterChoice*>(p)->choices,1);
             choice.onChange=[this]{
@@ -98,14 +258,15 @@ struct Row : Component {
             };
         }else{
             control=&slider;
+            slider.level=isGainFader(id);
             auto range=p->getNormalisableRange();
             slider.setNormalisableRange({range.start,range.end,.01,range.skew,range.symmetricSkew});
             slider.setSliderStyle(Slider::LinearHorizontal);
             slider.setTextBoxStyle(Slider::TextBoxRight,false,83,24);
-            slider.setDoubleClickReturnValue(true,p->convertFrom0to1(p->getDefaultValue()));
+            slider.setDoubleClickReturnValue(true,p->convertFrom0to1(p->getDefaultValue()),ModifierKeys());
             slider.textFromValueFunction=[this,unit=text(e.info.unit)](double v){return valueWithUnit(id,float(v),unit);};
-            slider.valueFromTextFunction=[this](const String& v){
-                return isGainFader(id)?double(parseGain(v)):v.getDoubleValue();
+            slider.valueFromTextFunction=[this,unit=text(e.info.unit)](const String& v){
+                return slider.parse(v,unit);
             };
             slider.updateText();
             slider.onDragStart=[this]{actions.startDrag({id});};
@@ -118,7 +279,11 @@ struct Row : Component {
     }
     void refresh(){
         bool enabled=model.active(id);
-        help.dim=!enabled;
+        bool edited=model.entries.at(id).modified();
+        if(id=="source" && model.proc.ambisonic()) edited=true;
+        if(help.modified!=edited || help.dim!=(!enabled)){
+            help.modified=edited;help.dim=!enabled;help.repaint();
+        }
         float value=model.get(id);
         if(control==&choice){
             if(id=="source" && model.proc.ambisonic()) value=3;
@@ -126,6 +291,19 @@ struct Row : Component {
             choice.setSelectedItemIndex(int(value),dontSendNotification);
         }else if(control==&slider){
             if(!slider.isMouseButtonDown()) slider.setValue(value,dontSendNotification);
+            if(slider.level){
+                bool mutedNow=id=="trim"?model.get("mute")>0:id=="wet"?model.get("silence")>0:
+                    model.get(id.dropLastCharacters(2)+"Mute")>0 || (id=="directDb"?model.inputOff():model.reverbOff());
+                if(mutedNow!=slider.mutedPath){
+                    slider.mutedPath=mutedNow;
+                    for(auto colour:{Slider::thumbColourId,Slider::trackColourId}){
+                        if(mutedNow) slider.setColour(colour,muted);
+                        else slider.removeColour(colour);
+                    }
+                    slider.repaint();
+                }
+            }
+            slider.setAlpha(enabled?1.f:.6f);
         }else{
             // JUCE ignores setToggleState while a button is disabled.
             if(toggle.getToggleState()!=(value>.5f)) {
@@ -140,7 +318,7 @@ struct Row : Component {
         control->setEnabled(enabled);
     }
     void resized() override {
-        auto r=getLocalBounds().reduced(4,5);
+        auto r=getLocalBounds().reduced(4,jmin(5,(getHeight()-25)/2));
         auto left=r.removeFromLeft(jmin(164,int(r.getWidth()*.43f)));
         help.setBounds(left.removeFromTop(25));
         if(control==&toggle) r=r.removeFromRight(68);
@@ -276,14 +454,17 @@ struct Preview : Component {
         auto room=proc.roomSettings();
         sv::RoomEstimate estimate(room.geometry);
         auto v=[this](String id){return model.get(id);};
-        auto r=getLocalBounds().reduced(16,12);
+        auto r=getLocalBounds().reduced(16,8);
+        const bool tight=getHeight()<380;
         auto lineText=[&](String s,bool title=false,int h=21){
             g.setColour(title?ink:muted);font(g,title?16.f:14.f,title);
             g.drawFittedText(s,r.removeFromTop(h),Justification::centredLeft,1);
         };
         if(diagram){
             lineText(session.side?"Elevation":"Room plan",true,24);
-            auto area=r.removeFromTop(jlimit(68,245,getHeight()-(getHeight()>=310?230:200))).reduced(14,12);
+            // Keep the decay readouts and the left/right labels clear of the plan.
+            int readoutHeight=(tight?133:156)+(getHeight()>=310?21:0);
+            auto area=r.removeFromTop(jlimit(68,365,r.getHeight()-readoutHeight)).reduced(42,12);
             auto dims=room.geometry.dimensions;
             float w=dims[session.side?0:1],h=dims[session.side?2:0];
             auto scale=jmin(area.getWidth()/w,area.getHeight()/h);
@@ -322,7 +503,7 @@ struct Preview : Component {
         int i=0;
         for(auto band:{"Bass","Mid","Treble"}){
             float sec=jlimit(.15f,80.f,times[i++]);
-            auto b=r.removeFromTop(getHeight()<310?19:24);
+            auto b=r.removeFromTop(tight?19:24);
             g.setColour(ink);font(g,14);
             g.drawText(band,b.removeFromLeft(55),Justification::centredLeft);
             g.drawText(String(sec,2)+" s",b.removeFromRight(64),Justification::centredRight);
@@ -330,7 +511,7 @@ struct Preview : Component {
             g.setColour(line);g.fillRoundedRectangle(bar,3.f);
             g.setColour(session.creative?rust:green);g.fillRoundedRectangle(bar.withWidth(bar.getWidth()*std::log1p(10*sec)/std::log(801.f)),3.f);
         }
-        r.removeFromTop(getHeight()<310?2:10);
+        r.removeFromTop(tight?2:10);
         lineText("Pre-delay  "+number(proc.linked()?estimate.preMs:v("pre"))+" ms     Buildup  "+number(proc.linked()?estimate.buildupMs:v("buildup"))+" ms");
         if(!diagram){
             r.removeFromTop(10);

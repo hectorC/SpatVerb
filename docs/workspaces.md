@@ -1,6 +1,6 @@
-# SpatVerb 0.10 · Native editor preview
+# SpatVerb 0.11 · Native editor preview
 
-[Windows VST3 bundle](../results/SpatVerb-0.10.0-win64.zip) · [Single-file build](../results/0.10.0/SpatVerb.vst3) · [Control reference](ux/inventory.md)
+[Windows VST3 bundle](../results/SpatVerb-0.11.0-win64.zip) · [Single-file build](../results/0.11.0/SpatVerb.vst3) · [Control reference](ux/inventory.md)
 
 ## First listen
 
@@ -13,15 +13,28 @@ In REAPER, put SpatVerb on a multichannel track followed by a matching Ambisonic
 5. Click **A → B** to copy your current sound, select **B**, then try **Creative → Evolution**. Increase Decay above and add Sway. Switch between A and B during a sustained sound. The mix and routing stay fixed. **Creative changes** lists settings you can reset independently of the shared Decay controls.
 6. Select **Stereo pair** or **Ambisonic**. SpatVerb switches to Diffuse Field and preserves your mono room. Click the output format for **Routing**. Match Ambisonic order and normalization to the input and decoder. Keep monitor levels low for the ACN test, which clears the tail and temporarily replaces the output.
 
-[Decay](../results/v10/decay.png) · [Room plan](../results/v10/room.png) · [Elevation](../results/v10/height.png) · [Materials](../results/v10/materials.png) · [Creative](../results/v10/creative.png)
+[Decay](../results/v11/decay.png) · [Room plan](../results/v11/room.png) · [Elevation](../results/v11/height.png) · [Materials](../results/v11/materials.png) · [Creative](../results/v11/creative.png)
 
 All five gain faders show **−∞ dB** at the bottom. Input gain at −∞ stops new sound entering the plugin and lets the existing tail decay. Reverb gain at −∞ silences the reflections and tail while leaving direct sound unchanged.
 
+## Editing controls
+
+- **Drag** horizontally from anywhere on the slider. The value follows the distance you move. Hold **Shift** for one tenth of the usual movement. You can press or release Shift during the drag.
+- **Double-click** the slider track to restore its factory value. A dot beside an underlined label marks a changed setting. Unavailable controls are dimmed. Muted faders stay editable.
+- **Click the number** or press **Enter** on a focused slider to type a value. You can include the displayed unit and use a decimal point or comma. Type `-inf` for silence on any gain fader. Invalid entries leave the previous value in place.
+- **Click a slider to focus it**, then use the wheel or arrow keys. Gain steps are 0.5 dB, or 0.1 dB with Shift. The wheel scrolls past unfocused sliders without editing them. Menus ignore wheel changes.
+- **Gain faders** have a tick at 0 dB. All five give more travel between −24 and 0 dB. The VST3 automation mapping is unchanged.
+- **Resize the window** to suit the track. Each instance remembers its dimensions, including across a project save. The editor fits the available display within its 800 × 650 to 1440 × 1100 limits. [Compact view](../results/v11/small.png)
+
+## Reading the meters
+
+[IN and OUT](../results/v11/meters.png) show the highest sample peak across active channels in dBFS, before input gain and after the final mix. The bars fall at 30 dB per second. The markers and numbers hold the peak for one second before falling. A [red indicator](../results/v11/overload.png) stays lit after a peak reaches 0 dBFS. Click the meters to clear both indicators and reset peak holds. Check the output of your binaural or speaker decoder separately.
+
 ## Floating panels
 
-Click the Sound Components summary for [Mix](../results/v10/mix.png) or the output format for [Routing](../results/v10/routing.png). Both panels show help at the bottom when you click an underlined name. Routing also lets you change the input signal and stop the ACN test.
+Click the Sound Components summary for [Mix](../results/v11/mix.png) or the output format for [Routing](../results/v11/routing.png). Both panels show help at the bottom when you click an underlined name. Routing also lets you change the input signal and stop the ACN test.
 
-[Find a control](../results/v10/find.png), [Presets](../results/v10/presets.png) and [Creative changes](../results/v10/changes.png) open over the same workspace. Choose **Close**, press **Escape** or click the dimmed background to return to your place. Edits take effect immediately. Selecting a search result takes you to its control.
+[Find a control](../results/v11/find.png), [Presets](../results/v11/presets.png) and [Creative changes](../results/v11/changes.png) open over the same workspace. Choose **Close**, press **Escape** or click the dimmed background to return to your place. Edits take effect immediately. Selecting a search result takes you to its control.
 
 ## Saving and comparing
 
@@ -38,16 +51,17 @@ After building the Release targets, run the following from the project root. The
 ~~~powershell
 ctest --test-dir build/win -C Release --output-on-failure
 python tools/check_ux.py
-build/win/Release/editor_check.exe results/v10
+New-Item -ItemType Directory -Force results/v11 | Out-Null
+build/win/Release/editor_check.exe results/v11
 pwsh -File tools/host.ps1 -WorkspaceOnly
 pwsh -File tools/host.ps1 -FormatsOnly
 pwsh -File tools/host.ps1
 ~~~
 
-The editor test checks shared settings, independent tab memory, navigation without host writes, drag gestures, comparison, undo, preset scopes, project recall and component isolation. It compares two running tails sample by sample across navigation and an identical A/B switch. The browser checks cover the offline design study.
+The editor test checks fine adjustment, typed values, fader response, peak indicators, window size recall, shared settings, independent tab memory, navigation without host writes, drag gestures, comparison, undo, preset scopes, project recall and component isolation. It compares two running tails sample by sample across navigation and an identical A/B switch. The browser checks cover the offline design study.
 
-- [REAPER automation](../results/v10/automation.json) checks saved gain and mute envelopes on the isolated direct signal in both models.
-- [Format results](../results/v10/host.json) cover orders 1–5, stereo and mono sum, EAR HOA pass-through and IEM binaural renders. The five Ambisonic impulse comparisons had peak errors below 0.00000006 against the reference.
-- [Room and spatial results](../results/v10/rooms/host.json) include early-only, combined components, materials, motion and legacy projects. The combined direct and reverb test uses unity component levels.
+- [REAPER automation](../results/v11/automation.json) checks saved gain and mute envelopes on the isolated direct signal in both models.
+- [0.10 format results](../results/v10/host.json) cover orders 1–5, stereo and mono sum, EAR HOA pass-through and IEM binaural renders. The five Ambisonic impulse comparisons had peak errors below 0.00000006 against the reference.
+- [0.10 room and spatial results](../results/v10/rooms/host.json) include early-only, combined components, materials, motion and legacy projects. The combined direct and reverb test uses unity component levels.
 
 These are Windows render and editor checks. Listening quality, physical loudspeaker playback, full EAR Scene delivery and other hosts still need evaluation.

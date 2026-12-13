@@ -134,6 +134,8 @@ class Processor final : public AudioProcessor {
 public:
     // Solos are transient monitor controls. They never change gains or host state.
     std::shared_ptr<WorkspaceSession> session; // Accessed only on the message thread.
+    static constexpr int minWidth=800,minHeight=650,maxWidth=1440,maxHeight=1100;
+    std::atomic<int> editorWidth{980},editorHeight{780};
     std::atomic<int> solos{0}, recallVersion{0};
     int eligibleSolos() const {
         return (*directMute<.5f && *directDb>sv::gainFloor?1:0)
@@ -284,6 +286,8 @@ public:
         v.setProperty("schema",11,nullptr);
         v.setProperty("seed",String(sv::Return::seed),nullptr);
         v.setProperty("network","fdn-v2",nullptr);
+        v.setProperty("editorWidth",editorWidth.load(),nullptr);
+        v.setProperty("editorHeight",editorHeight.load(),nullptr);
         copyXmlToBinary(*v.createXml(),dest);
     }
     void setStateInformation(const void* data,int size) override {
@@ -371,6 +375,8 @@ public:
                || float(value)<range.start || float(value)>range.end) return;
         }
         state.replaceState(v);
+        editorWidth=jlimit(minWidth,maxWidth,xml->getIntAttribute("editorWidth",980));
+        editorHeight=jlimit(minHeight,maxHeight,xml->getIntAttribute("editorHeight",780));
         solos=0;
         ++recallVersion;
         command=2;

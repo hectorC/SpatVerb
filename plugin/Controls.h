@@ -42,13 +42,16 @@ class Panel final:public AudioProcessorEditor,private Timer {
     Row routingInput;
     std::map<String,std::unique_ptr<Row>> rows;
     std::map<String,std::unique_ptr<TextButton>> buttons;
-    Label help,meters,caption,testNote;
+    Label help,caption,testNote;
+    ui::PeakMeters meters;
     Label tailPresets,surfacePresets,resets;
     String layer,warning;
     StringArray modified;
-    int revision=-1,lastSolo=-1,lastWidth=-1,lastInputs=-1;
+    int revision=-1,lastSolo=-1,lastWidth=-1,lastInputs=-1,lastFaults=-1;
     ui::Values previous;
     bool lastRoom=false;
+    bool compact() const {return getHeight()<740;}
+    int stripHeight() const {return compact()?90:100;}
     String& tab(){return session.tabs[int(session.creative)];}
     Colour accent() const {return session.creative?ui::rust:ui::green;}
     TextButton& button(const String& k){return *buttons.at(k);}
@@ -132,8 +135,12 @@ class Panel final:public AudioProcessorEditor,private Timer {
         else explain(id);
     }
     void refresh(bool force=false){
-        bool dirty=force || revision!=proc.recallVersion.load() || lastWidth!=proc.activeWidth()
+        bool recalled=revision!=proc.recallVersion.load();
+        bool dirty=force || recalled || lastWidth!=proc.activeWidth()
                        || lastInputs!=proc.getTotalNumInputChannels();
+        if(recalled && revision>=0) restoreSize();
+        int faults=proc.engine.faults.load();
+        if(lastFaults!=faults){lastFaults=faults;dirty=true;}
         actions.sync();
         revision=session.version;
         lastWidth=proc.activeWidth();lastInputs=proc.getTotalNumInputChannels();
@@ -177,6 +184,7 @@ class Panel final:public AudioProcessorEditor,private Timer {
         button("Input").setButtonText("Input   "+(model.get("mute")?String("Muted"):model.formatted("trim")));
         button("Reverb").setButtonText("Reverb   "+(model.get("silence")?String("Muted"):model.formatted("wet")));
         warning=model.warning();
+        if(faults) warning="Audio faults: "+String(faults);
         if(layer=="Routing") overlay.caption.setText(proc.routingInfo()+(model.get("freeze")?"   /   Release Freeze to switch network.":""),dontSendNotification);
         else if(layer=="Mix") overlay.caption.setText("Reverb gain adjusts early reflections and the tail together. Direct sound has its own level.",dontSendNotification);
         else if(layer=="Presets") overlay.caption.setText("Tail presets release Freeze. Surface presets set all six materials to Custom.",dontSendNotification);
@@ -195,9 +203,15 @@ class Panel final:public AudioProcessorEditor,private Timer {
     }
     void timerCallback() override {
         refresh();
-        auto db=[](float v){return Decibels::toString(Decibels::gainToDecibels(v),1);};
-        meters.setText("In "+db(proc.inPeak.exchange(0))+"     Out "+db(proc.outPeak.exchange(0))+
-            "     Faults "+String(proc.engine.faults.load()),dontSendNotification);
+        meters.update(proc.inPeak.exchange(0),proc.outPeak.exchange(0));
+    }
+    void restoreSize(){
+        int w=proc.editorWidth.load(),h=proc.editorHeight.load();
+        if(auto* display=Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds())){
+            w=jmin(w,jmax(Processor::minWidth,display->userArea.getWidth()-40));
+            h=jmin(h,jmax(Processor::minHeight,display->userArea.getHeight()-80));
+        }
+        setSize(w,h);
     }
     void layoutBody(Viewport& view,const String& current){
         auto& content=*view.getViewedComponent();
@@ -214,7 +228,8 @@ class Panel final:public AudioProcessorEditor,private Timer {
             auto& item=row(id);
             auto rule=String(model.entries.at(id).info.rule);
             bool hint=rule=="motion"||rule=="bias"||rule=="sway"||rule=="expansion"||rule=="colour"||rule=="early"||rule=="spatial";
-            int h=hint||id.endsWith("Mat")?52:37;
+            int rowHeight=&view==&viewport?jlimit(31,37,view.getHeight()/8):37;
+            int h=hint||id.endsWith("Mat")?52:rowHeight;
             item.setBounds(0,y,w,h);y+=h;
         }
         auto put=[&](const String& id,bool visible){
@@ -292,14 +307,14 @@ public:
         overlay.query.onTextChange=[this]{
             if(layer=="Find"){overlay.viewport.setViewPosition(0,0);refresh(true);}
         };
-        for(auto* label:{&caption,&help,&meters}){
+        for(auto* label:{&caption,&help}){
             addAndMakeVisible(label);
             label->setFont(Font(FontOptions(14.f)));
             label->setColour(Label::textColourId,ui::muted);
         }
         help.setName("Help");help.setMinimumHorizontalScale(.9f);
-        meters.setJustificationType(Justification::centredRight);
-        message("Click an underlined name for help.");
+        addAndMakeVisible(meters);
+        message(ui::text("Click an underlined name for help.  •  Shift-drag for fine control. Double-click a slider to reset."));
         for(auto& e:catalogue){
             String id=e.id;
             add("find-"+id,[this,id]{jump(id);},&overlay.body);
@@ -361,8 +376,13 @@ public:
             }
         }
         addChildComponent(overlay);
-        setResizable(true,false);setResizeLimits(800,650,1440,1100);
-        setSize(980,780);sendLookAndFeelChange();refresh(true);timerCallback();startTimerHz(15);
+        // setResizeLimits constrains the current bounds and can call resized().
+        restoreSize();
+        setResizable(true,false);
+        setResizeLimits(Processor::minWidth,Processor::minHeight,Processor::maxWidth,Processor::maxHeight);
+        sendLookAndFeelChange();refresh(true);
+        proc.inPeak=0;proc.outPeak=0;
+        startTimerHz(30);
     }
     ~Panel() override {stopTimer();actions.endDrag();viewport.setViewedComponent(nullptr,false);setLookAndFeel(nullptr);}
     bool keyPressed(const KeyPress& key) override {
@@ -371,6 +391,8 @@ public:
     }
     void resized() override {
         if(getWidth()<1 || buttons.empty()) return;
+        proc.editorWidth=jlimit(Processor::minWidth,Processor::maxWidth,getWidth());
+        proc.editorHeight=jlimit(Processor::minHeight,Processor::maxHeight,getHeight());
         auto r=getLocalBounds().reduced(14,0);
         auto put=[&](String id,Box b){auto& c=button(id);c.setBounds(b.reduced(3,3));c.setVisible(true);};
         auto head=r.removeFromTop(49).reduced(0,6);
@@ -386,32 +408,33 @@ public:
             row(name).choice.setBounds(slot);
         }
         put("Output",strip.removeFromLeft(w));put("Monitor",strip);
-        auto parts=r.removeFromTop(100);
+        auto parts=r.removeFromTop(stripHeight());
         for(auto& id:ui::parts){
             auto b=parts.removeFromLeft(r.getWidth()/3).reduced(9,3);
             auto& gain=row(id+"Db");
-            gain.help.setBounds(b.removeFromTop(26).removeFromLeft(126));
-            gain.slider.setBounds(b.removeFromTop(32));
+            gain.help.setBounds(b.removeFromTop(compact()?22:26).removeFromLeft(126));
+            gain.slider.setBounds(b.removeFromTop(compact()?30:32));
             row(id+"Mute").toggle.setBounds(b.removeFromLeft(b.getWidth()/2).reduced(3,4));
             row(id+"Solo").toggle.setBounds(b.reduced(3,4));
         }
-        auto workspace=r.removeFromTop(44).reduced(0,4);
+        auto workspace=r.removeFromTop(compact()?36:44).reduced(0,compact()?1:4);
         put("Acoustic",workspace.removeFromLeft(110));put("Creative",workspace.removeFromLeft(110));
         put("Changes",workspace.removeFromRight(177));
-        auto nav=r.removeFromTop(37);
+        auto nav=r.removeFromTop(compact()?33:37);
         for(auto& name:ui::acoustic) button(name).setVisible(false);
         for(auto& name:ui::creative) button(name).setVisible(false);
         for(auto& name:session.creative?ui::creative:ui::acoustic)
             put(name,nav.removeFromLeft(jmin(132,r.getWidth()/5)));
-        auto status=r.removeFromBottom(45);
-        meters.setBounds(status.removeFromRight(280));help.setBounds(status);
+        auto status=r.removeFromBottom(58);
+        meters.setBounds(status.removeFromRight(jlimit(302,420,r.getWidth()*37/100)));
+        help.setBounds(status.reduced(3,0));
         auto foot=r.removeFromBottom(41).reduced(0,2);
         put("Input",foot.removeFromLeft(145));put("Reverb",foot.removeFromLeft(145));put("Mix",foot.removeFromLeft(65));
         put("Clear tail",foot.removeFromRight(110));
         row("freeze").toggle.setBounds(foot.removeFromRight(113).reduced(4,3));
-        r.reduce(0,5);
-        preview.setBounds(r.removeFromRight(int(r.getWidth()*.43)));r.removeFromRight(12);
-        caption.setBounds(r.removeFromTop(36));
+        r.reduce(0,compact()?3:5);
+        preview.setBounds(r.removeFromRight(jlimit(320,552,int(r.getWidth()*.43))));r.removeFromRight(12);
+        caption.setBounds(r.removeFromTop(compact()?25:36));
         viewport.setBounds(r);
         layoutBody(viewport,tab());
         if(overlay.isVisible()){
@@ -425,30 +448,30 @@ public:
         ui::font(g,24,true);g.setColour(accent());
         g.drawText("SpatVerb",18,0,180,49,Justification::centredLeft);
         ui::font(g,13);g.setColour(ui::muted);
-        g.drawText("0.10",127,2,60,49,Justification::centredLeft);
+        g.drawText("0.11",127,2,60,49,Justification::centredLeft);
         g.setColour(ui::ink);g.fillRect(0,49,getWidth(),64);
         g.setColour(Colour(0xffcee1df));ui::font(g,13,true);
         int w=(getWidth()-28)/4;
         auto path=[&](String label,int i){g.drawText(label,20+i*w,52,w-6,20,Justification::centredLeft);};
 
         path("OUTPUT    /    ROUTING",2);path("SOUND COMPONENTS",3);
-        g.setColour(ui::pale);g.fillRect(0,113,getWidth(),100);
+        g.setColour(ui::pale);g.fillRect(0,113,getWidth(),stripHeight());
         int width=(getWidth()-28)/3;
         for(int i=0;i<3;i++){
             auto id=ui::parts[i];
-            if(i){g.setColour(ui::line);g.fillRect(14+i*width,113,1,100);}
+            if(i){g.setColour(ui::line);g.fillRect(14+i*width,113,1,stripHeight());}
             bool muted=model.get(id+"Mute")>.5f;
             String status=i==1 && !model.room()?"Unavailable":muted?"Muted":
                 model.get(id+"Db")<=sv::gainFloor?"Off":
                 lastSolo && !(lastSolo&(1<<i))?"Excluded":i==0 && model.inputOff()?"Input off":
                 i>0 && model.reverbOff()?"Reverb off":lastSolo?"Solo":"On";
             g.setColour(status=="Muted"?ui::rust:status=="On"?accent():ui::muted);
-            g.drawFittedText(status,145+i*width,115,width-142,26,Justification::centredRight,1);
+            g.drawFittedText(status,145+i*width,116,width-142,compact()?22:26,Justification::centredRight,1);
         }
         if(warning.isNotEmpty()){
             ui::font(g,14,true);g.setColour(ui::rust);
-            g.drawFittedText(warning,241,215,getWidth()-440,40,Justification::centred,2);
+            g.drawFittedText(warning,241,113+stripHeight(),getWidth()-440,compact()?36:44,Justification::centred,2);
         }
-        g.setColour(ui::line);g.fillRect(0,getHeight()-86,getWidth(),1);
+        g.setColour(ui::line);g.fillRect(0,getHeight()-99,getWidth(),1);
     }
 };
