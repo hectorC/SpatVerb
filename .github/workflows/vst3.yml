@@ -1,0 +1,90 @@
+name: Build VST3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vst3.yml'
+      - 'CMakeLists.txt'
+      - 'acoustic/**'
+      - 'core/**'
+      - 'spatial/**'
+      - 'plugin/**'
+      - 'tests/**'
+      - 'tools/package_vst3.py'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows-x64
+            runner: windows-2025
+          - platform: Linux-x86_64
+            runner: ubuntu-22.04
+          - platform: macOS-universal
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      BUNDLE: build/ci/SpatVerb_artefacts/Release/VST3/SpatVerb.vst3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build and virtual display dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-12 pkg-config libasound2-dev libfontconfig1-dev libfreetype-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libgl1-mesa-dev xvfb xauth
+
+      - name: Configure Windows x64
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build/ci -G "Visual Studio 17 2022" -A x64
+
+      - name: Configure Linux x86_64
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build/ci -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
+
+      - name: Configure Apple Silicon and Intel
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S . -B build/ci -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+
+      - name: Compile VST3 and tests
+        run: cmake --build build/ci --config Release
+
+      - name: Run DSP and editor tests
+        shell: bash
+        run: |
+          args=(--test-dir build/ci -C Release --output-on-failure --no-tests=error)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a -s "-screen 0 1920x1200x24" ctest "${args[@]}"
+          else
+            ctest "${args[@]}"
+          fi
+
+      - name: Verify the universal binary and ad-hoc signature
+        if: runner.os == 'macOS'
+        run: |
+          lipo -verify_arch arm64 x86_64 "$BUNDLE/Contents/MacOS/SpatVerb"
+          codesign --force --sign - --timestamp=none "$BUNDLE"
+          codesign --verify --strict --verbose=2 "$BUNDLE"
+
+      - name: Verify the VST3 manifest
+        shell: bash
+        run: |
+          test -s "$BUNDLE/Contents/Resources/moduleinfo.json"
+          grep -F '"Name": "SpatVerb"' "$BUNDLE/Contents/Resources/moduleinfo.json"
