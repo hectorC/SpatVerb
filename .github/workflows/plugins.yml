@@ -1,0 +1,137 @@
+name: Build SpatVerb plugins
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/plugins.yml'
+      - 'CMakeLists.txt'
+      - 'acoustic/**'
+      - 'core/**'
+      - 'spatial/**'
+      - 'plugin/**'
+      - 'tests/**'
+      - 'tools/package_plugins.py'
+      - 'docs/install.md'
+      - 'docs/licenses/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows-x64
+            runner: windows-2025-vs2026
+          - platform: Linux-x86_64
+            runner: ubuntu-22.04
+          - platform: macOS-universal
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      BUNDLE: build/ci/SpatVerb_artefacts/Release/VST3/SpatVerb.vst3
+      AU: build/ci/SpatVerbAU_artefacts/Release/AU/SpatVerb.component
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build and virtual display dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-12 pkg-config libasound2-dev libfontconfig1-dev libfreetype-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libgl1-mesa-dev xvfb xauth lilv-utils
+
+      - name: Configure Windows x64
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build/ci -G "Visual Studio 18 2026" -A x64
+
+      - name: Configure Linux x86_64
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build/ci -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12
+
+      - name: Configure Apple Silicon and Intel
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S . -B build/ci -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+
+      - name: Compile plugins and tests
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a cmake --build build/ci --config Release
+          else
+            cmake --build build/ci --config Release
+          fi
+
+      - name: Run DSP and editor tests
+        shell: bash
+        run: |
+          args=(--test-dir build/ci -C Release --output-on-failure --no-tests=error)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a -s "-screen 0 1920x1200x24" ctest "${args[@]}"
+          else
+            ctest "${args[@]}"
+          fi
+
+      - name: Sign and check both universal binaries
+        if: runner.os == 'macOS'
+        run: |
+          for plugin in "$BUNDLE" "$AU"; do
+            lipo "$plugin/Contents/MacOS/SpatVerb" -verify_arch arm64 x86_64
+            codesign --force --sign - --timestamp=none "$plugin"
+            codesign --verify --strict --verbose=2 "$plugin"
+          done
+
+      - name: Verify the VST3 manifest
+        shell: bash
+        run: |
+          test -s "$BUNDLE/Contents/Resources/moduleinfo.json"
+          grep -F '"Name": "SpatVerb"' "$BUNDLE/Contents/Resources/moduleinfo.json"
+
+      - name: Package plugin, license notices and corresponding source
+        shell: bash
+        run: python3 tools/package_plugins.py "${{ matrix.platform }}"
+
+      - name: Validate the extracted macOS plugins
+        if: runner.os == 'macOS'
+        run: |
+          ditto -x -k build/packages/*-macOS-universal.zip build/extracted
+          codesign --verify --strict --verbose=2 build/extracted/SpatVerb.vst3
+          codesign --verify --strict --verbose=2 build/extracted/SpatVerb.component
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          ditto build/extracted/SpatVerb.component "$HOME/Library/Audio/Plug-Ins/Components/SpatVerb.component"
+          auval -v aufx Spva Spvb
+
+      - name: Check Linux shared libraries
+        if: runner.os == 'Linux'
+        run: |
+          unzip -q build/packages/*-Linux-x86_64.zip -d build/extracted
+          so=build/extracted/SpatVerb.vst3/Contents/x86_64-linux/SpatVerb.so
+          test -x "$so"
+          ldd "$so" | tee build/ldd.txt
+          if grep -F 'not found' build/ldd.txt; then exit 1; fi
+          mkdir -p build/lv2
+          cp -R build/extracted/SpatVerb.lv2 build/lv2/
+          export LV2_PATH="$PWD/build/lv2"
+          lv2info https://github.com/hectorC/SpatVerb > build/lv2info.txt
+          head -20 build/lv2info.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SpatVerb-${{ matrix.platform }}-with-source
+          path: build/packages/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

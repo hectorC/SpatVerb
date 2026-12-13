@@ -2,7 +2,12 @@ cmake_minimum_required(VERSION 3.24)
 project(SpatVerb VERSION 0.12.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-option(SPAT_PLUGIN "Build JUCE VST3" ON)
+option(SPAT_PLUGIN "Build the JUCE plugins" ON)
+if(APPLE)
+  # Keep multiply/add rounding consistent with the Windows and Linux x64 builds,
+  # including inline JUCE parameter conversions in Objective-C++.
+  add_compile_options(-ffp-contract=off)
+endif()
 add_library(engine INTERFACE)
 target_include_directories(engine INTERFACE .)
 add_executable(probe tools/probe.cpp)
@@ -14,14 +19,36 @@ add_test(NAME dsp COMMAND checks)
 if(SPAT_PLUGIN)
   include(FetchContent)
   set(JUCE_URL https://codeload.github.com/juce-framework/JUCE/zip/c352e2489000ffeb9e397051377d75eef2efe641 CACHE STRING "JUCE source ZIP or local archive")
-  FetchContent_Declare(JUCE URL "${JUCE_URL}" URL_HASH SHA256=521443919F13381581DEF415E03FAC1AA67C9FF04F259D36ACAA5690AB8B4625)
+  # The corresponding source archive includes the pinned JUCE source for offline builds.
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/build/JUCE.zip" AND JUCE_URL MATCHES "^https://codeload.github.com/")
+    set(_juce_archive "${CMAKE_CURRENT_SOURCE_DIR}/build/JUCE.zip")
+  else()
+    set(_juce_archive "${JUCE_URL}")
+  endif()
+  FetchContent_Declare(JUCE URL "${_juce_archive}" URL_HASH SHA256=521443919F13381581DEF415E03FAC1AA67C9FF04F259D36ACAA5690AB8B4625)
   FetchContent_MakeAvailable(JUCE)
   juce_add_binary_data(SpatVerbFonts NAMESPACE InstrumentFonts HEADER_NAME InstrumentFonts.h SOURCES
     plugin/fonts/Inter-Medium.ttf plugin/fonts/Inter-SemiBold.ttf plugin/fonts/CascadiaMono-Regular.ttf
     plugin/fonts/Inter-LICENSE.txt plugin/fonts/Cascadia-LICENSE.txt)
-  juce_add_plugin(SpatVerb COMPANY_NAME "SpatVerb Project" BUNDLE_ID org.spatverb.plugin PLUGIN_MANUFACTURER_CODE Spvb
-    PLUGIN_CODE SpvA FORMATS VST3 VST3_CATEGORIES Fx Reverb COPY_PLUGIN_AFTER_BUILD FALSE)
-  target_sources(SpatVerb PRIVATE plugin/Processor.cpp)
+  function(spatverb_plugin target code bundle)
+    juce_add_plugin(${target} COMPANY_NAME "SpatVerb Project" PRODUCT_NAME SpatVerb
+      BUNDLE_ID ${bundle} PLUGIN_MANUFACTURER_CODE Spvb PLUGIN_CODE ${code}
+      FORMATS ${ARGN} VST3_CATEGORIES Fx Reverb COPY_PLUGIN_AFTER_BUILD FALSE
+      LV2URI "https://github.com/hectorC/SpatVerb")
+    target_sources(${target} PRIVATE plugin/Processor.cpp)
+    target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(${target} PRIVATE engine SpatVerbFonts juce::juce_audio_processors PUBLIC juce::juce_recommended_config_flags)
+  endfunction()
+
+  set(formats VST3)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND formats LV2)
+  endif()
+  spatverb_plugin(SpatVerb SpvA org.spatverb.plugin ${formats})
+  if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    # AU requires a single uppercase letter. Keep the existing VST3 ID on every OS.
+    spatverb_plugin(SpatVerbAU Spva org.spatverb.plugin.au AU)
+  endif()
   if(WIN32)
     # The pinned JUCE rcfile command misses this input on incremental version bumps.
     get_target_property(code_dir SpatVerb JUCE_GENERATED_SOURCES_DIRECTORY)
@@ -33,8 +60,6 @@ if(SPAT_PLUGIN)
   target_include_directories(editor_check PRIVATE "${juce_SOURCE_DIR}/modules")
   target_compile_definitions(editor_check PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
   add_test(NAME editor COMMAND editor_check)
-  target_compile_definitions(SpatVerb PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-  target_link_libraries(SpatVerb PRIVATE engine SpatVerbFonts juce::juce_audio_processors PUBLIC juce::juce_recommended_config_flags)
   if(MSVC)
     target_compile_options(SpatVerb PRIVATE /MP6 /utf-8)
     target_compile_options(editor_check PRIVATE /utf-8)
