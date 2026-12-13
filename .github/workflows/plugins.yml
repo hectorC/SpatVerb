@@ -110,8 +110,17 @@ jobs:
           ditto -x -k build/packages/*-macOS-universal.zip build/extracted
           codesign --verify --strict --verbose=2 build/extracted/SpatVerb.vst3
           codesign --verify --strict --verbose=2 build/extracted/SpatVerb.component
+          plutil -p build/extracted/SpatVerb.component/Contents/Info.plist
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
           ditto build/extracted/SpatVerb.component "$HOME/Library/Audio/Plug-Ins/Components/SpatVerb.component"
+          # The runner can have a cached component list from the editor tests.
+          killall -u "$USER" AudioComponentRegistrar || true
+          for attempt in {1..10}; do
+            auval -a > build/units.txt
+            if grep -E 'aufx[[:space:]]+Spva[[:space:]]+Spvb' build/units.txt; then break; fi
+            sleep 2
+          done
+          grep -i spatverb build/units.txt || true
           auval -v aufx Spva Spvb
 
       - name: Check Linux shared libraries
