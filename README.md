@@ -4,7 +4,7 @@
 
 SpatVerb accepts mono, stereo and Ambisonic input. **Output is always Ambisonic**, from first to fifth order. For headphones or loudspeakers, monitor through a matching Ambisonic decoder.
 
-[Download v0.12.1 · Prerelease](https://github.com/hectorC/SpatVerb/releases/tag/v0.12.1) · [Installation](docs/install.md) · [User guide](docs/workspaces.md) · [Build from source](docs/build.md) · [Feedback](#feedback)
+[Download v0.13.0 · Prerelease](https://github.com/hectorC/SpatVerb/releases/tag/v0.13.0) · [Installation](docs/install.md) · [User guide](docs/workspaces.md) · [Build from source](docs/build.md) · [Feedback](#feedback)
 
 ![SpatVerb showing the direct sound, early reflections and late reverb faders above the decay controls and three frequency-band decay curves](docs/images/spatverb.png)
 
@@ -23,7 +23,7 @@ The **Acoustic** and **Creative** workspaces edit the same reverb. Switching bet
 | ![Floor plan with draggable source and listener positions](docs/images/position.png) | ![Directional balance display with focus and rotation controls](docs/images/space.png) |
 | Solo the early reflections and move the source towards a wall. Listen for changes in timing and direction. | Focus the reverb to one side and rotate it around the listener. Adjust how much comes from above or below. |
 
-In the development build, **Presets** includes 24 **Physical** presets for film and music and 12 **Experimental** presets for sound art. Filter by reverb model and click a sound to try it during playback. [Explore the factory presets](docs/workspaces.md#factory-presets).
+Open **Presets** to audition 36 sounds. **Physical** groups 24 presets for film and music. **Experimental** includes 12 presets for sound art. Filter by reverb model and click a sound to try it during playback. [Explore the factory presets](docs/workspaces.md#factory-presets).
 
 Try **Presets → Experimental → Suspended Field**. In **Creative → Evolution**, set **Decay below** to 0.5× and leave **Decay above** at 1×. The midrange decay targets are now 15 seconds below the listener and 30 seconds overhead. Press **Freeze tail** to sustain the sound while you adjust its spatial balance.
 
@@ -38,13 +38,13 @@ Click any underlined parameter name for help. **Find a control** takes you direc
 
 ## Downloads and compatibility
 
-| Download v0.12.1 | Formats | Build notes |
+| Download v0.13.0 | Formats | Build notes |
 | --- | --- | --- |
-| [Windows x64](https://github.com/hectorC/SpatVerb/releases/download/v0.12.1/SpatVerb-0.12.1-Windows-x64.zip) | VST3 | Unsigned. Tested in REAPER. |
-| [macOS 12 or newer](https://github.com/hectorC/SpatVerb/releases/download/v0.12.1/SpatVerb-0.12.1-macOS-universal.zip) | VST3, AU | Universal for Apple Silicon and Intel. Ad-hoc signed, without Apple notarization. |
-| [Linux x86-64](https://github.com/hectorC/SpatVerb/releases/download/v0.12.1/SpatVerb-0.12.1-Linux-x86_64.zip) | VST3, LV2 | Built on Ubuntu 22.04. Requires compatible system libraries. |
+| [Windows x64](https://github.com/hectorC/SpatVerb/releases/download/v0.13.0/SpatVerb-0.13.0-Windows-x64.zip) | VST3 | Unsigned. Tested in REAPER. |
+| [macOS 12 or newer](https://github.com/hectorC/SpatVerb/releases/download/v0.13.0/SpatVerb-0.13.0-macOS-universal.zip) | VST3, AU | Universal for Apple Silicon and Intel. Ad-hoc signed, without Apple notarization. |
+| [Linux x86-64](https://github.com/hectorC/SpatVerb/releases/download/v0.13.0/SpatVerb-0.13.0-Linux-x86_64.zip) | VST3, LV2 | Built on Ubuntu 22.04. Requires compatible system libraries. |
 
-[Complete source with JUCE](https://github.com/hectorC/SpatVerb/releases/download/v0.12.1/SpatVerb-0.12.1-source.zip) · [SHA-256 checksums](https://github.com/hectorC/SpatVerb/releases/download/v0.12.1/SHA256SUMS.txt) · [All releases](https://github.com/hectorC/SpatVerb/releases)
+[Complete source with JUCE](https://github.com/hectorC/SpatVerb/releases/download/v0.13.0/SpatVerb-0.13.0-source.zip) · [SHA-256 checksums](https://github.com/hectorC/SpatVerb/releases/download/v0.13.0/SHA256SUMS.txt) · [All releases](https://github.com/hectorC/SpatVerb/releases)
 
 Choose **VST3** for projects you plan to move between operating systems. Your host needs to support the channel count and routing for your chosen format. LV2 exposes 36 audio inputs and 36 outputs. On macOS, review the [approval steps](docs/install.md#macos-on-apple-silicon-or-intel). Managed Macs may require administrator approval.
 
