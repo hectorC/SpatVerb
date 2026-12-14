@@ -46,7 +46,26 @@ Click any underlined parameter name for help. **Find a control** takes you direc
 
 [Complete source with JUCE](https://github.com/hectorC/SpatVerb/releases/download/v0.13.0/SpatVerb-0.13.0-source.zip) · [SHA-256 checksums](https://github.com/hectorC/SpatVerb/releases/download/v0.13.0/SHA256SUMS.txt) · [All releases](https://github.com/hectorC/SpatVerb/releases)
 
-Choose **VST3** for projects you plan to move between operating systems. Your host needs to support the channel count and routing for your chosen format. LV2 exposes 36 audio inputs and 36 outputs. On macOS, review the [approval steps](docs/install.md#macos-on-apple-silicon-or-intel). Managed Macs may require administrator approval.
+Choose **VST3** for projects you plan to move between operating systems. Your host needs to support the channel count and routing for your chosen format. LV2 exposes 36 audio inputs and 36 outputs.
+
+### macOS · Remove the quarantine flag in Terminal
+
+If macOS can’t verify the developer, first try **Open Anyway** in **System Settings → Privacy & Security**. See the [macOS installation and approval steps](docs/install.md#macos-on-apple-silicon-or-intel).
+
+If you can’t approve SpatVerb there, use the steps below only for a trusted copy from [SpatVerb releases](https://github.com/hectorC/SpatVerb/releases). If macOS reports malware or a damaged file, stop and check the download. On a managed Mac, ask your administrator for help.
+
+1. Quit your DAW and open **Terminal**.
+2. Type `sudo xattr -dr com.apple.quarantine` and **press Space once**. Wait to press Return until you’ve added the plugin path.
+3. In Finder, drag the installed **SpatVerb.vst3** or **SpatVerb.component** into Terminal to fill in its path. The command applies recursively, so drag only the individual SpatVerb plugin.
+4. Check that the path ends in **SpatVerb.vst3** or **SpatVerb.component**, then press **Return**. If prompted, type your Mac password and press **Return** again. Terminal hides the characters as you type.
+5. Repeat for the other format if needed. Reopen your DAW and rescan plugins.
+
+To locate the installed plugin, choose **Go → Go to Folder** in Finder and paste the appropriate path.
+
+| Format | Installed for your account | Installed for all users |
+| --- | --- | --- |
+| VST3 | `~/Library/Audio/Plug-Ins/VST3/` | `/Library/Audio/Plug-Ins/VST3/` |
+| AU | `~/Library/Audio/Plug-Ins/Components/` | `/Library/Audio/Plug-Ins/Components/` |
 
 ## Ambisonic routing
 
