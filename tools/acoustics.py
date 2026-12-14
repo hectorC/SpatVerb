@@ -11,7 +11,7 @@ def room(size=(12,9,5),surfaces=(0,)*6,linked=True,early=True,late=True):
     length,width,height=size
     # Maintain the same two-metre source distance and 1.5 m ear height.
     positions=[50+200/length,50,150/height,50,50,150/height]
-    return [100,0,0,0,0,0,0,0,0,0,0,0,
+    return [*([0]*11),
             1,100,-12,int(not early),0,int(not late),0,2,8,*size,*positions,*([14]*6),
             '--materials',int(linked),*surfaces]
 small=(6,5,3)

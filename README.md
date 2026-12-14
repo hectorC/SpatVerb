@@ -23,7 +23,9 @@ The **Acoustic** and **Creative** workspaces edit the same reverb. Switching bet
 | ![Floor plan with draggable source and listener positions](docs/images/position.png) | ![Directional balance display with focus and rotation controls](docs/images/space.png) |
 | Solo the early reflections and move the source towards a wall. Listen for changes in timing and direction. | Focus the reverb to one side and rotate it around the listener. Adjust how much comes from above or below. |
 
-Try **Presets → Suspended Field** with Manual decay. In **Creative → Evolution**, set **Decay below** to 0.5× and leave **Decay above** at 1×. The midrange decay targets are now 15 seconds below the listener and 30 seconds overhead. Press **Freeze tail** to sustain the sound while you adjust its spatial balance.
+In the development build, **Presets** includes 24 **Physical** presets for film and music and 12 **Experimental** presets for sound art. Filter by reverb model and click a sound to try it during playback. [Explore the factory presets](docs/workspaces.md#factory-presets).
+
+Try **Presets → Experimental → Suspended Field**. In **Creative → Evolution**, set **Decay below** to 0.5× and leave **Decay above** at 1×. The midrange decay targets are now 15 seconds below the listener and 30 seconds overhead. Press **Freeze tail** to sustain the sound while you adjust its spatial balance.
 
 ## First listen in REAPER
 

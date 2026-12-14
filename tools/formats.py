@@ -47,7 +47,7 @@ def directions(lab):
         src=50+20*np.array([np.cos(a)*np.cos(e),np.sin(a)*np.cos(e),np.sin(e)])
         room=[2,0,-12,0,0,0,0,2,25,10,10,10,*src,50,50,50,*([25]*6)]
         args=['build/win/Release/probe.exe',lab/'unit.raw',lab/'direct.raw',fs,1.8,0,-12,36,128,
-              32,1,1.1,.42,.15,.15,0,.35,100,*([0]*11),*room]
+              32,1,1.1,.42,.15,.15,0,.35,*([0]*11),*room]
         subprocess.check_output(list(map(str,args)))
         got=np.fromfile(lab/'direct.raw','<f4')*2
         errors.append(float(np.max(abs(got-plane(a,e)))))

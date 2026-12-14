@@ -78,7 +78,10 @@ struct ParameterSlider final : Slider {
         if(!isEnabled() || !e.mods.isLeftButtonDown()) return;
         startX=lastX=e.position.x;startY=lastY=e.position.y;
         travel=0;
-        setMouseDragSensitivity(isRotary()?190:jmax(1,roundToInt(getPositionOfValue(getMaximum())-getPositionOfValue(getMinimum()))));
+        // Keep small toolbar faders usable even at the minimum editor width.
+        int minimum=getName()=="trim" || getName()=="wet"?128:1;
+        int length=isRotary()?190:roundToInt(getPositionOfValue(getMaximum())-getPositionOfValue(getMinimum()));
+        setMouseDragSensitivity(jmax(minimum,length));
         Slider::mouseDown(e);
     }
     void mouseDrag(const MouseEvent& e) override {
@@ -310,14 +313,8 @@ struct Row : Component {
             auto b=getLocalBounds();
             if(id=="rt"){
                 help.setBounds(getWidth()-126,b.getCentreY()-32,122,24);
-            }else help.setBounds(b.removeFromTop(24));
+            }else help.setBounds(b.removeFromTop(24).reduced(id=="height" || id=="spread" ? 3 : 0,0));
             slider.setBounds(b);
-            return;
-        }
-        if(id=="mute" || id=="silence" || id=="trim" || id=="wet"){
-            auto b=getLocalBounds().reduced(6,7);
-            help.setBounds(b.removeFromTop(23));
-            control->setBounds(b.removeFromBottom(30));
             return;
         }
         if(id.endsWith("Mat") || id.endsWith("Wall")){
@@ -355,7 +352,7 @@ struct Row : Component {
 struct Overlay final : Component {
     struct Card final : Component {
         String page;
-        bool helpVisible() const {return page=="Mix" || page=="Routing";}
+        bool helpVisible() const {return page=="Routing";}
         void paint(Graphics& g) override {
             auto bounds=getLocalBounds().toFloat().reduced(.5f);
             grad(g,getLocalBounds(),face,base);g.fillRoundedRectangle(bounds,10);
@@ -413,13 +410,14 @@ struct Overlay final : Component {
     void layout(const String& page){
         bool find=page=="Find";
         card.page=page;
-        int height=find?574:page=="Routing"?492:page=="Mix"?346:page=="Presets"?409:434;
-        card.setBounds(getLocalBounds().withSizeKeepingCentre(jmin(656,getWidth()-48),jmin(height,getHeight()-56)));
+        int height=find?574:page=="Routing"?492:page=="Presets"?594:434;
+        card.setBounds(getLocalBounds().withSizeKeepingCentre(jmin(page=="Presets"?746:656,getWidth()-48),jmin(height,getHeight()-56)));
         auto r=card.getLocalBounds().reduced(20,0);
         auto head=r.removeFromTop(54);
         close.setBounds(head.removeFromRight(80).reduced(0,12));
+        if(page=="Presets") head.removeFromRight(300);
         title.setBounds(head.withTrimmedLeft(26));
-        title.setText(find?"Find a control":page=="Routing"?"Input and output":page=="Presets"?"Presets and resets":page,dontSendNotification);
+        title.setText(find?"Find a control":page=="Routing"?"Input and output":page=="Presets"?"Factory presets":page,dontSendNotification);
         caption.setBounds(r.removeFromTop(find?40:50));
         caption.setColour(Label::textColourId,page=="Routing"?amber:muted);
         query.setVisible(find);
@@ -444,17 +442,50 @@ struct Preview : Component {
     bool diagram=false;
     String marker;
     Box plot;
-    TextButton axis{"Show height"};
+    TextButton axis{"Show height"},viewSwitch{"Show decay"};
+    EvolutionPreview motion;
+    double lastTick=0;
+    bool showDecay=false;
     Preview(Model& m,Actions& a,WorkspaceSession& s,Handler action):model(m),actions(a),session(s),changed(action) {
-        setName("Room preview");addChildComponent(axis);
+        setName("Room preview");addChildComponent(axis);addChildComponent(viewSwitch);
+        viewSwitch.setName("Evolution view");
+        viewSwitch.onClick=[this]{
+            showDecay=!showDecay;
+            viewSwitch.setButtonText(showDecay?"Show motion":"Show decay");
+            lastTick=0;
+            repaint();
+        };
         axis.onClick=[this]{session.side=!session.side;update(diagram);};
     }
     void update(bool show){
+        bool evolution=session.creative && session.tabs[1]=="Evolution";
+        if(evolution!=viewSwitch.isVisible()) {lastTick=0;motion={};}
+        viewSwitch.setVisible(evolution);
+        if(evolution){
+            const auto& proc=model.proc;
+            float mid=proc.linked()?sv::RoomEstimate(proc.roomSettings().geometry).seconds[1]:proc.manualDecay();
+            sv::Evolution settings{model.get("upperTime"),model.get("lowerTime"),model.get("expansion")};
+            motion.setDuration(settings.expansionSeconds(mid));
+        }
         diagram=show;axis.setVisible(show);
         axis.setButtonText(session.side?"Show floor plan":"Show height");
         repaint();
     }
-    void resized() override {axis.setBounds(getWidth()-145,9,130,28);}
+    void animate(bool unobstructed){
+        if(!viewSwitch.isVisible() || showDecay || !unobstructed || !isShowing()){
+            lastTick=0;
+            return;
+        }
+        auto now=Time::getMillisecondCounterHiRes();
+        auto seconds=lastTick>0?(now-lastTick)*.001:0.;
+        lastTick=now;
+        if(motion.advance(seconds,model.get("sway"),model.get("swayRate"),model.get("freeze")>0))
+            repaint();
+    }
+    void resized() override {
+        axis.setBounds(getWidth()-145,9,130,28);
+        viewSwitch.setBounds(getWidth()-129,9,113,28);
+    }
     Point<float> location(const String& who) const {
         float u=session.side?model.get(who+"x"):100-model.get(who+"y");
         float v=100-model.get(who+(session.side?"z":"x"));
@@ -497,7 +528,7 @@ struct Preview : Component {
         if(tab=="Texture")return view.texture();
         if(tab=="Tone")return view.tone(targets,proc.linked());
         if(tab=="Space")return view.space();
-        if(tab=="Evolution")return view.evolution(targets[1]);
+        if(tab=="Evolution")return view.evolution(targets[1],motion,showDecay);
         if(tab=="Materials")return view.absorption(room.geometry,targets,proc.linked());
 
         sv::ImageSet images;

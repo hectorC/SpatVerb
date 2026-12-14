@@ -49,9 +49,9 @@ inline void symbol(Graphics& g,String id,float x,float y){
         p.addPolygon({0,0},6,8);seg(-7,-4,0,0);seg(0,0,7,-4);seg(0,0,0,8);
     }
     if(id=="Creative"){p.startNewSubPath(-8,0);p.cubicTo(-3,-19,3,19,8,0);}
-    if(id=="Mix"||id=="Changes"){
+    if(id=="Changes"){
         for(int i=-1;i<2;i++){float a=i*5.f,b=i==0?3.f:-3.f;seg(a,-7,a,7);seg(a-2,b,a+2,b);}
-        if(id=="Changes")p.applyTransform(AffineTransform::rotation(MathConstants<float>::halfPi));
+        p.applyTransform(AffineTransform::rotation(MathConstants<float>::halfPi));
     }
     if(id=="freeze"){
         for(int i=0;i<6;i++){
@@ -217,7 +217,7 @@ struct Style final : LookAndFeel_V4 {
     }
     void drawButtonBackground(Graphics& g,Button& b,const Colour&,bool over,bool down) override {
         auto id=b.getName();
-        if(id=="Output"||id=="Monitor"||id=="Changes")return;
+        if(id=="Output"||id=="Changes")return;
         if(id.startsWith("find-")){
             bool focus=over || b.hasKeyboardFocus(false);
             g.setColour(focus?face:well);g.fillRect(b.getLocalBounds());
@@ -233,7 +233,7 @@ struct Style final : LookAndFeel_V4 {
             return;
         }
         plate(g,b.getLocalBounds(),b.getToggleState(),over||b.hasKeyboardFocus(false),down);
-        if(id.endsWith("Mute") && b.getToggleState()){
+        if((id.endsWith("Mute") || id=="mute" || id=="silence") && b.getToggleState()){
             g.setColour(b.findColour(TextButton::buttonOnColourId));
             g.fillRoundedRectangle(b.getLocalBounds().toFloat().reduced(1),3);
         }
@@ -253,15 +253,7 @@ struct Style final : LookAndFeel_V4 {
             g.setColour(active?ink:muted);g.setFont(type(13,true));
             g.drawText(fields["label"].toString(),cells,Justification::centredLeft);return;
         }
-        if(b.getProperties().contains("summary")){
-            auto inner=r.reduced(13,7);
-            g.setColour(b.isEnabled()?ink:muted.withAlpha(.55f));g.setFont(type(13.5f,true));
-            g.drawText(label,inner.removeFromTop(21),Justification::centredLeft);
-            g.setColour(b.isEnabled()?amber:muted.withAlpha(.55f));g.setFont(type(12,false,true));
-            g.drawText(b.getProperties()["summary"].toString(),inner,Justification::centredLeft);
-            return;
-        }
-        if(id=="Output" || id=="Monitor"){
+        if(id=="Output"){
             g.setColour(over?ink:amber);g.setFont(type(label.length()>19?12.f:14.f,false,true));
             g.drawFittedText(label,r.withTrimmedRight(18),Justification::centredLeft,1);
             g.setColour(muted);chevron(g,r.getRight()-10.f,5,true);return;
@@ -274,19 +266,13 @@ struct Style final : LookAndFeel_V4 {
         if(id=="mute"||id=="silence")label=b.getToggleState()?"MUTED":"MUTE";
         bool ms=id.endsWith("Mute")||id.endsWith("Solo")||id=="mute"||id=="silence";
         if(ms)label=label.toUpperCase();
-        if(id=="Input"||id=="Reverb"){
-            g.setFont(type(12));g.drawText(id,r.withTrimmedLeft(10),Justification::centredLeft);
-            g.setColour(amber);auto value=label.substring(id.length()).trim();
-            g.setFont(type(value.length()>=8?10.5f:12.f,false,true));
-            g.drawText(value,r.withTrimmedRight(7),Justification::centredRight);return;
-        }
-        bool icon=id=="Presets"||id=="Find a control"||id=="Acoustic"||id=="Creative"||id=="Mix"||id=="Changes"||id=="freeze"||id=="Clear tail";
+        bool icon=id=="Presets"||id=="Find a control"||id=="Acoustic"||id=="Creative"||id=="Changes"||id=="freeze"||id=="Clear tail";
         if(icon){
             int inset=(id=="Acoustic"||id=="Creative")?13:0;
             symbol(g,id,17+inset,r.getCentreY());r.removeFromLeft(22+inset);r.removeFromRight(inset);
             if(id=="Presets"){chevron(g,float(r.getRight()-14),r.getCentreY(),false);r.removeFromRight(18);}
         }
-        g.setFont(type(ms?10.5f:id=="Changes"||id=="freeze"||id=="Clear tail"?12.f:13.f,ms||tab));
+        g.setFont(type(ms?10.5f:id=="Clear solos"?11.f:id=="Changes"||id=="freeze"||id=="Clear tail"?12.f:13.f,ms||tab));
         g.drawFittedText(label,r.reduced(3,0),Justification::centred,1,.85f);
     }
     Label* createSliderTextBox(Slider& s) override {

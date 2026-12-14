@@ -5,7 +5,7 @@
 namespace sv {
 // Percentages, degrees and dB at the parameter boundary. Internally N3D.
 struct Space {
-    float envelopment=100, bias=0, azimuth=0, elevation=0;
+    float focus=0, azimuth=0, elevation=0;
     float height=0, spread=0;
     bool colour=false;
     float upper=0,lower=0;
@@ -20,13 +20,14 @@ class Shape {
         Matrix basis{},inverse{};
     };
     Axis pitchAxis{},rollAxis{};
-    Matrix X{},Y{},Z{},latitude{},hemisphere{};
+    Matrix Z{},latitude{},verticalProduct{},hemisphere{};
     Frame history{};
     float pole=0;
     int samples=0,width=0;
     Space previous{};
     bool fresh=true;
-    std::array<Ramp,5> weight{};
+    std::array<Ramp,4> weight{};
+    std::array<Ramp,maxChannels> focused{};
     Ramp colourMean,colourDelta;
 
     struct Angle {
@@ -87,7 +88,7 @@ class Shape {
             -.7415311855993944,.9491079123427585,-.9491079123427585};
         constexpr double weights[]={.4179591836734694,.3818300505051189,.3818300505051189,
             .2797053914892766,.2797053914892766,.1294849661688697,.1294849661688697};
-        X={};Y={};Z={};latitude={};hemisphere={};pitchAxis={};rollAxis={};
+        verticalProduct={};Z={};latitude={};hemisphere={};pitchAxis={};rollAxis={};
         for(int a=0;a<7;a++) for(int b=0;b<14;b++) {
             double az=2*std::numbers::pi*b/14;
             double r=std::sqrt(1-nodes[a]*nodes[a]);
@@ -96,10 +97,11 @@ class Shape {
             for(int i=0;i<maxChannels;i++) for(int j=0;j<maxChannels;j++) {
                 float w=float(weights[a]/28)*p[j]/(scale(i,false)*scale(j,false));
                 float v=w*p[i];
-                X[i][j]+=v*x;Y[i][j]+=v*y;Z[i][j]+=v*z;
+                Z[i][j]+=v*z;
                 // Complementary cubic elevation masks, smooth at both poles.
                 hemisphere[i][j]+=.5f*v*z*(3-z*z);
                 latitude[i][j]+=v*(z*z-1.f/3);
+                verticalProduct[i][j]+=v*z*(z*z-1.f/3);
                 // Rx(+90) maps +Z to -Y, Ry(+90) maps +Z to +X.
                 if(scale(i,false)==scale(j,false)) {
                     axisEntry(pitchAxis,i,j,w*rx[i]);
@@ -107,7 +109,7 @@ class Shape {
                 }
             }
         }
-        for(auto m:{&X,&Y,&Z,&latitude,&hemisphere,&pitchAxis.basis,&pitchAxis.inverse,&rollAxis.basis,&rollAxis.inverse})
+        for(auto m:{&verticalProduct,&Z,&latitude,&hemisphere,&pitchAxis.basis,&pitchAxis.inverse,&rollAxis.basis,&rollAxis.inverse})
             tidy(*m);
     }
 
@@ -124,25 +126,34 @@ public:
         if(!fresh && previous==p && k==width) return;
         int n=fresh?0:samples;
         if(k!=width) std::fill(history.begin()+4,history.end(),0.f);
+        int oldWidth=width;
         width=k;previous=p;fresh=false;
-        float horizontal=p.bias*.01f*std::cos(p.elevation*rad);
-        float dx=1-p.envelopment*.01f+horizontal*std::cos(p.azimuth*rad);
-        float dy=horizontal*std::sin(p.azimuth*rad);
-        float dz=p.height*.01f+p.bias*.01f*std::sin(p.elevation*rad);
-        float q=p.spread*.01f*(p.spread<0?1.5f:3.f);
-        // Bound the negative excursion of the mask and match mean power for a
-        // diffuse N3D input. This is independent of the actual programme level.
-        float bound=std::sqrt(dx*dx+dy*dy+dz*dz)+std::abs(p.spread*.01f);
-        float strength=.98f/std::max(1.f,bound);
-        dx*=strength;dy*=strength;dz*=strength;q*=strength;
-        double norm=0;
+        // Shape the surrounding field with two independent positive gains:
+        // (1 + h*z) * (1 + q*(z*z - 1/3)). Project the product once.
+        float h=.98f*p.height*.01f;
+        float q=.98f*p.spread*.01f*(p.spread<0?1.5f:3.f);
+        float el=p.elevation*rad,az=p.azimuth*rad;
+        float horizontal=std::abs(p.elevation)==90 ? 0.f : std::cos(el);
+        auto direction=plane(horizontal*std::cos(az),horizontal*std::sin(az),std::sin(el));
+        for(int i=0;i<k;++i) direction[i]/=scale(i,false);
+
+        // Blend the original wet omni signal encoded as a plane wave with
+        // the surrounding field. Keep a small diffuse component at full focus.
+        // Only column zero overlaps the plane wave, so its cross term suffices
+        // for constant mean N3D power under isotropic excitation.
+        double norm=0,cross=0;
         for(int i=0;i<k;i++) for(int j=0;j<k;j++) {
-            float m=(i==j?1.f:0.f)+dx*X[i][j]+dy*Y[i][j]+dz*Z[i][j]+q*latitude[i][j];
+            float m=(i==j?1.f:0.f)+h*Z[i][j]+q*latitude[i][j]+h*q*verticalProduct[i][j];
             norm+=m*m;
+            if(j==0) cross+=m*direction[i];
         }
-        float compensation=float(std::sqrt(k/norm));
-        std::array<float,5> w{1,dx,dy,dz,q};
-        for(int i=0;i<5;i++) weight[i].set(compensation*w[i],n);
+        double angle=p.focus*.01*82*rad;
+        double bed=std::cos(angle)*std::sqrt(k/norm),point=std::sin(angle);
+        double compensation=1/std::sqrt(1+2*bed*point*cross/k);
+        float level=float(bed*compensation);
+        std::array<float,4> w{level,level*h,level*q,level*h*q};
+        for(int i=0;i<4;i++) weight[i].set(w[i],n);
+        for(int i=0;i<k;i++) focused[i].set(float(point*compensation*direction[i]),i>=oldWidth?0:n);
         float up=p.colour?gain(p.upper):1,down=p.colour?gain(p.lower):1;
         colourMean.set(.5f*(up+down)-1,n);
         colourDelta.set(.5f*(up-down),n);
@@ -157,16 +168,18 @@ public:
     void sway(Frame& x,float angle) const {turn(x,width,angle);}
     void process(Frame& x) {
         int k=width;
-        float a=weight[0].next(),b=weight[1].next(),c=weight[2].next();
-        float d=weight[3].next(),e=weight[4].next();
-        if(a!=1 || b!=0 || c!=0 || d!=0 || e!=0) {
+        float a=weight[0].next(),b=weight[1].next(),c=weight[2].next(),d=weight[3].next();
+        float omni=x[0];
+        if(b!=0 || c!=0 || d!=0) {
             Frame source=x;
             for(int i=0;i<k;i++) {
                 float sum=a*source[i];
                 for(int j=0;j<k;j++)
-                    sum+=source[j]*(b*X[i][j]+c*Y[i][j]+d*Z[i][j]+e*latitude[i][j]);
-                x[i]=sum;
+                    sum+=source[j]*(b*Z[i][j]+c*latitude[i][j]+d*verticalProduct[i][j]);
+                x[i]=sum+omni*focused[i].next();
             }
+        }else if(a!=1 || focused[0].value!=0 || focused[0].remaining) {
+            for(int i=0;i<k;i++) x[i]=a*x[i]+omni*focused[i].next();
         }
         // Keep the crossover warm even in bypass. No colour path re-enters the FDN.
         float mean=colourMean.next(),delta=colourDelta.next();

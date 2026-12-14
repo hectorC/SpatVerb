@@ -1,3 +1,5 @@
+> Historical notes for v0.3. For the current Space controls, see [Spatial Focus](workspaces.md#spatial-focus).
+
 # SpatVerb 0.3.0 · Space
 
 [Open the headphone comparisons](../results/v3/listen.html) · [View the editor](../results/v3/space.png)

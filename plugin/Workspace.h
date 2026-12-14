@@ -1,5 +1,6 @@
 #pragma once
 #include "ParameterInfo.h"
+#include "FactoryPresets.h"
 #include <map>
 #include <deque>
 
@@ -21,10 +22,14 @@ struct Entry {
     const ParameterInfo& info;
     RangedAudioParameter* param;
     std::atomic<float>* raw;
-    bool compare() const {
-        String where(info.section);
-        return param && String(info.id)!="freeze" && (where=="Decay" || where.startsWith("Acoustic") || where.startsWith("Creative"));
+    // Factory sounds and A/B share the same boundaries. Keep session routing,
+    // master trims and global mutes intact when auditioning another space.
+    bool sound() const {
+        String id(info.id);
+        return param && id!="source" && id!="hoa" && id!="order" && id!="norm"
+                     && id!="trim" && id!="wet" && id!="mute" && id!="silence";
     }
+    bool compare() const {return sound() && String(info.id)!="freeze";}
     bool creative() const {return String(info.section).startsWith("Creative");}
     bool modified() const {
         return param && param->convertFrom0to1(param->getValue())!=param->convertFrom0to1(param->getDefaultValue());
@@ -54,11 +59,13 @@ public:
         if(rule=="mono") return !spatial();
         if(rule=="spatial") return spatial();
         if(rule=="room") return room();
+        if(rule=="physical") return proc.linked();
         if(rule=="manual") return !proc.linked();
         if(rule=="custom") return room() && get(id.dropLastCharacters(4)+"Mat")==0;
         if(rule=="early") return room() && !get("earlyMute");
         if(rule=="solo") return (proc.eligibleSolos()&bit(id))!=0;
-        if(rule=="bias" || rule=="colour" || rule=="motion" || rule=="sway" || rule=="expansion") return get(rule)>0;
+        if(rule=="horizontal") return std::abs(get("elevation"))<90;
+        if(rule=="colour" || rule=="motion" || rule=="sway" || rule=="expansion") return get(rule)>0;
         return true;
     }
     String formatted(const String& id,bool factory=false) const {
@@ -70,6 +77,47 @@ public:
         if(auto* c=dynamic_cast<AudioParameterChoice*>(p)) return c->choices[int(v)];
         if(p->isBoolean()) return v>.5f?"On":"Off";
         return valueWithUnit(id,v,text(e.info.unit));
+    }
+    Values soundValues(const FactorySound& sound) const {
+        Values v;
+        for(auto& [id,e]:entries) if(e.sound()) v[id]=e.param->getDefaultValue();
+        auto assign=[&](const String& id,float value){
+            auto* p=entries.at(id).param;
+            v.at(id)=p->convertTo0to1(value);
+            jassert(std::abs(p->convertFrom0to1(v.at(id))-value)<.006f);
+        };
+        assign("roomMode",sound.hasRoom()?1.f:0.f);
+        assign("tailModel",sound.physical()?1.f:0.f);
+        if(!sound.physical()){
+            bool extended=sound.seconds>20;
+            assign("rt",extended?sound.seconds/4:sound.seconds);
+            assign("long",extended?1.f:0.f);
+            assign("pre",sound.preMs);
+            assign("low",sound.bass);
+            assign("high",sound.treble);
+            if(sound.seconds>=10) assign("size",2);
+        }
+        if(sound.hasRoom()){
+            const auto& room=sound.room;
+            assign("length",room.metres[0]);assign("width",room.metres[1]);assign("heightM",room.metres[2]);
+            assign("sx",50+100*room.distance/room.metres[0]);
+            assign("sz",140/room.metres[2]);assign("lz",140/room.metres[2]);
+            size_t wall=0;
+            for(auto id:{"rearMat","frontMat","rightMat","leftMat","floorMat","ceilingMat"})
+                assign(id,float(room.materials[wall++]));
+            assign("wallHF",room.damping);
+            assign("modes",room.modes);
+            assign("earlyDb",room.earlyDb);
+        }
+        for(auto [id,value]:sound.edits) assign(id,value);
+        return v;
+    }
+    bool matches(const Values& values) const {
+        for(auto& [id,v]:values){
+            auto* p=entries.at(id).param;
+            if(p->convertFrom0to1(p->getValue())!=p->convertFrom0to1(v)) return false;
+        }
+        return true;
     }
     Values comparison() const {
         Values v;
@@ -95,7 +143,7 @@ public:
         if(proc.activeWidth()<proc.requestedWidth()) return "Host bus limits the output to "+String(proc.activeWidth())+" channels.";
         int solo=proc.solos.load()&proc.eligibleSolos();
         int live=audibleMask(solo?solo:proc.eligibleSolos());
-        if(!live && solo) return "Solo is silent. Check levels and mutes in Mix.";
+        if(!live && solo) return "Solo is silent. Check the levels and mutes below.";
         if(live && !(live&1) && proc.linked() && sv::RoomEstimate(proc.roomSettings().geometry).silent)
             return "All surfaces absorb 100%. Check Materials.";
         return {};
@@ -190,12 +238,15 @@ public:
         pending.solos=model.proc.solos.exchange(mask&model.proc.eligibleSolos());
         finish();
     }
-    void preset(int index){
-        // Processor presets already issue the host gestures.
-        auto previous=model.comparison();
-        for(auto id:{"freeze","size"}) previous[id]=model.entries.at(id).param->getValue();
-        model.proc.preset(index);
-        for(auto& [id,v]:previous) if(v!=model.entries.at(id).param->getValue()) pending.before[id]=v;
+    void loadSound(const Values& v,bool fullRecall){
+        if(!fullRecall && model.spatial() && v.at("roomMode")>0) return;
+        int solos=model.proc.solos.exchange(0);
+        if(solos) pending.solos=solos;
+        for(auto& [id,value]:v) set(id,value);
+        if(fullRecall){
+            for(auto& [id,e]:model.entries)
+                if(e.param && !e.sound()) set(id,e.param->getDefaultValue());
+        }
         finish();
     }
     void surfaces(int index) {
@@ -207,7 +258,7 @@ public:
     }
     void reset(const String& group) {
         for(auto& [id,e]:model.entries) {
-            bool space=String(e.info.section)=="Creative / Space" || String(e.info.rule)=="colour" || id=="colour";
+            bool space=String(e.info.section)=="Creative / Space";
             if((group=="Creative" && e.creative()) || (group=="Space" && space)
                 || (group=="Evolution" && String(e.info.section)=="Creative / Evolution"))
                 set(id,e.param->getDefaultValue());

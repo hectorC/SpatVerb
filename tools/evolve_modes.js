@@ -8,12 +8,12 @@ const names={
  reference:['Reference','0.6 · full field'],
  above:['Longer above','Upper 1.6× · lower 0.55×'],
  below:['Longer below','Upper 0.55× · lower 1.6×'],
- quick:['Quick expansion','0.28 s · left'],
- slow:['Slow expansion','1.60 s · left'],
- bass:['Focus low tones','1.60 s · left'],
- air:['Focus high tones','1.60 s · left'],
+ quick:['Quick expansion','12% · left'],
+ slow:['Slow expansion','67% · left'],
+ bass:['Focus low tones','67% · left'],
+ air:['Focus high tones','67% · left'],
  sway:['Sway','±90° · 0.17 Hz'],
- arc:['Rising arc','1.10 s · ±75° · 0.12 Hz']
+ arc:['Rising arc','30% · ±75° · 0.12 Hz']
 };
 const fields=%MAPS%,canvas=$('panorama'),screen=canvas.getContext('2d');
 const temp=document.createElement('canvas');temp.width=49;temp.height=25;

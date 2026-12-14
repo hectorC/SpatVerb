@@ -179,7 +179,8 @@ try {
     check(tab==='Decay','Creative remembers Decay');
     tabTo('Evolution');
     check(!available('startAz',s)&&!available('swayRate',s),'Evolution dependencies');
-    edit('upperTime',1.5);edit('sway',40);edit('expansion',1);
+    edit('upperTime',1.5);edit('sway',40);edit('expansion',50);
+    check($('insight').textContent.includes('Expansion · 30.00 s'),'Expansion follows the longer extended decay');
     verifyVisibleControls();
     check(available('startAz',s)&&available('swayRate',s),'Evolution availability');
     switchTo('Acoustic');
@@ -240,7 +241,7 @@ try {
     click('[data-bank=B]');check(s.upperTime===1&&s.directDb===-9&&s.order===4,'Shared routing in B');
     click('[data-bank=A]');check(s.upperTime===1.5,'Recall A');
     click('#copy');click('[data-bank=B]');check(s.upperTime===1.5,'Copy A to B');
-    click('[data-panel=index]');check($('hits').children.length===77,'Search coverage');
+    click('[data-panel=index]');check($('hits').children.length===76,'Search coverage');
     check($('panelFeedback').hidden,'No help margin in search');
     $('query').value='Network';$('query').dispatchEvent(new Event('input',{bubbles:true}));
     click('#hits [data-jump=size]');check(document.activeElement.dataset.id==='size','Focus preferred network');
@@ -278,5 +279,5 @@ try {
     verifyDiffuseTabs();
     edit('example','orbit');check(!hasRoom(s)&&isSpatial(s),'Ambisonic example');
     edit('example','hybrid');check(linked(s)&&mods(s).length===7,'Hybrid example');
-    document.title='PASS 77 design controls';
+    document.title='PASS 76 design controls';
 } catch(error) {document.title='FAIL '+error.message}

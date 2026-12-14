@@ -1,3 +1,5 @@
+> Historical notes for v0.7. For the current percentage control and timing, see [Expansion](workspaces.md#expansion).
+
 # SpatVerb 0.7 · Evolve
 
 [Headphone listening room](../results/v7/listen.html) · [Editor example](../results/v7/evolve.png) · [Field measurements](../results/v7/field.json) · [CPU timings](../results/v7/profile.csv)

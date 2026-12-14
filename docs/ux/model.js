@@ -7,7 +7,7 @@ const examples={
   defaults,
   orbit:{...defaults,hoa:1,memory:90,rt:2.4},
   hybrid:{...defaults,roomMode:1,tailModel:1,upperTime:1.6,lowerTime:.55,
-    expansion:1.1,startAz:-55,startEl:-30,sway:75,swayRate:.12}
+    expansion:30,startAz:-55,startEl:-30,sway:75,swayRate:.12}
 };
 const decayControls=['tailModel','rt','long','pre','buildup','low','high','diffuse'];
 const groups={
@@ -19,7 +19,7 @@ const groups={
   Creative:{Decay:decayControls,
     Texture:['diffuse','texture','modulation','motion','speed'],
     Tone:['low','high','colour','upper','lower'],
-    Space:['envelopment','bias','azimuth','elevation','height','spread','yaw','pitch','roll'],
+    Space:['bias','azimuth','elevation','height','spread','yaw','pitch','roll'],
     Evolution:['upperTime','lowerTime','expansion','startAz','startEl','focusTone','sway','swayRate']}
 };
 const routing=['source','hoa','memory','order','norm','size'];
@@ -39,7 +39,7 @@ function available(id,s){
   return Boolean(({always:true,mono:!isSpatial(s),spatial:isSpatial(s),room:r,
     solo:(id!=='earlySolo'||r)&&!atFloor(id.replace('Solo','Db'),s[id.replace('Solo','Db')])&&!s[id.replace('Solo','Mute')],
     manual:!linked(s),custom:r&&!s[id.replace('Wall','Mat')],early:r&&!s.earlyMute,
-    bias:s.bias,motion:s.motion,colour:s.colour,expansion:s.expansion,sway:s.sway})[params[id].rule]);
+    horizontal:Math.abs(s.elevation)<90,motion:s.motion,colour:s.colour,expansion:s.expansion,sway:s.sway})[params[id].rule]);
 }
 const mods=s=>creativeIds.filter(id=>s[id]!==defaults[id]);
 const lines=s=>Math.max(16<<s.size,s.order===4?64:s.order===3?32:16);

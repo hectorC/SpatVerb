@@ -30,6 +30,11 @@ struct Geometry {
     int order=2;
     float damping=25;
     std::array<int,6> material{};
+    float referenceMetres=1;
+    float attenuation(double metres) const {
+        double ref=std::clamp(double(referenceMetres),.1,10.);
+        return float(ref/std::max(ref,metres));
+    }
     bool operator==(const Geometry&) const = default;
     Bands coefficients(int wall) const {
         int i=material[wall];
@@ -48,7 +53,7 @@ struct Geometry {
 
 struct RoomEstimate {
     Bands seconds{},send{};
-    float preMs=0,buildupMs=0;
+    float preMs=0,buildupMs=0,scale=1,travelMs=0;
     bool silent=false;
     explicit RoomEstimate(const Geometry& g) {
         Position size,src,ear;
@@ -85,9 +90,12 @@ struct RoomEstimate {
             send[b]=float(reflected*std::min(1.4,4./path));
         }
         double first=silent?0:std::sqrt(direct2+extra)-std::sqrt(direct2);
-        // The shortest FDN line already takes 19 ms. Start after the first
-        // image and distribute injection over a further mean flight time.
-        preMs=float(std::clamp((first+.5*path)*1000/343-19,0.,700.));
+        travelMs=float(std::sqrt(direct2)*1000/343);
+        // One mean free flight sets the shortest loop in compact rooms.
+        // Keep enough delay diversity in the smallest rooms. Start the tail
+        // between early bounces, accounting for the loop's own transit time.
+        scale=float(std::clamp(path*1000/(343*19),.24,1.));
+        preMs=float(std::clamp((first+.5*path)*1000/343-19*scale,0.,700.));
         buildupMs=float(path*1000/343);
     }
 };

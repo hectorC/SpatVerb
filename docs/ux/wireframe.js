@@ -49,8 +49,8 @@ function row(id){
     q.toggle?`<button class="toggle" ${key} aria-pressed="${!!s[id]}">${s[id]?'On':'Off'}</button>`:
     `<input type="range" ${key} min="${q.min}" max="${q.max}" step=".01" value="${s[id]}">
      <input type="number" ${key} min="${q.min}" max="${q.max}" step=".01" value="${s[id]}"><span class="unit">${q.unit}</span>`;
-  const hint=({bias:'Raise Focus amount',motion:'Raise Diffusion motion',colour:'Enable Vertical tone',
-    expansion:'Raise Expansion time',sway:'Raise Sway angle',early:'Unmute early reflections',spatial:'Stereo or Ambisonic only'})[q.rule];
+  const hint=({horizontal:'Move Elevation away from ±90°',motion:'Raise Diffusion motion',colour:'Enable Vertical tone',
+    expansion:'Raise Expansion',sway:'Raise Sway angle',early:'Unmute early reflections',spatial:'Stereo or Ambisonic only'})[q.rule];
   return `<div class="control ${on?'':'off'}">
     <div class="label"><button class="help" data-help="${id}" aria-label="Help for ${label}">${label}</button>
       ${hint?`<small class="requires">${hint}</small>`:''}</div>
@@ -73,7 +73,7 @@ function controls(){
     Tone:linked(s)?'Physical decay follows the room. Grayed decay controls show your saved manual settings.':'Adjust bass and treble decay, then balance the brightness above and below the listener.',
     Space:'Move the reflections and tail around the listener. The direct sound stays in place.',
     Texture:'Make the tail smoother or grainier and add movement or pitch changes.',
-    Evolution:'Vary how long the tail lasts above and below you, how it spreads and how it moves.'
+    Evolution:'Expansion follows the longer decay above or below. Raise it to make Sway easier to hear.'
   };
   let inner='';
   if(tab==='Room')inner=fields(list)+`<div class="actions">${jump('rearMat','Choose materials')}${jump('rt','Edit decay')}</div>`;
@@ -109,6 +109,7 @@ function map(m){
 }
 function preview(){
   const m=estimate(s),mid=m.bands[1];
+  const expansion=clamp(mid*Math.max(s.upperTime,s.lowerTime),.15,80)*s.expansion/100;
   const diagram=hasRoom(s)&&view==='Acoustic'&&tab!=='Decay';
   const source=linked(s)?'Physical':'Manual';
   const silent=linked(s)&&m.silent;
@@ -119,7 +120,7 @@ function preview(){
     `${bands}<div class="readouts">${chip('Pre-delay',fmt(m.pre)+' ms')}${chip('Buildup',fmt(m.buildup)+' ms')}</div><hr>
     <div class="flex"><strong>Mid-band targets</strong>${jump('upperTime','Evolution')}</div>
     <div class="readouts">${chip('Above',secs(clamp(mid*s.upperTime,.15,80)))}${chip('Below',secs(clamp(mid*s.lowerTime,.15,80)))}</div>
-    ${p('These times include the upper and lower decay ratios.')}
+    ${tab==='Evolution'?p('Expansion · '+(expansion?secs(expansion):'Off')):p('These times include the upper and lower decay ratios.')}
     ${hasRoom(s)?jump('length',modelName(s)+' · '+fmt(m.volume)+' m³'):link('routing','Edit routing')}`;
 }
 function drawComponents(m){
@@ -243,7 +244,7 @@ function showPanel(key){
       (linked(s)?p('Physical decay stays active. Manual values are stored until you switch to Manual.'):'')+
       buttons(Object.keys(tailPresets),'preset')+h('Surface presets')+p('Reset all faces to Custom and replace absorption and treble loss.')+
       (hasRoom(s)?buttons(['Reflective','Mixed','Absorbent'],'treatment'):p('Available in Room Simulation.'))+
-      h('Scoped reset')+p('Space includes vertical tone. Evolution includes decay above and below. Undo restores the previous values.')+
+      h('Scoped reset')+p('Space preserves vertical tone. Evolution includes decay above and below. Undo restores the previous values.')+
       buttons(['Space','Evolution'],'reset');
   } else if(key==='index'){
     content.innerHTML=`<input type="search" id="query" placeholder="Search names, IDs or descriptions" aria-label="Find a control">
@@ -318,7 +319,7 @@ document.addEventListener('click',e=>{
   else if(d.preset||d.treatment){
     closePanel();return change(d.preset?applyTail(d.preset):treatment(d.treatment),'Applied '+(d.preset||d.treatment)+' · Undo available.');
   }else if(d.reset){
-    const list=d.reset==='creative'?mods(s):ids.slice(...(d.reset==='Space'?[19,31]:[58,66]));
+    const list=d.reset==='creative'?mods(s):groups.Creative[d.reset];
     closePanel();return change(Object.fromEntries(list.map(id=>[id,defaults[id]])),'Reset '+d.reset+' settings · Undo available.');
   }else if(b.id==='undo'){
     const state=undo.pop();

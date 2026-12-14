@@ -58,13 +58,13 @@ public:
             base[i]=std::max(0,int(std::round((hits[group]+jitter)*fs*.001))-lengths[i]);
         }
     }
-    void configure(float ms,float texture,bool fresh,bool changed) {
+    void configure(float ms,float texture,bool fresh,bool changed,float scale) {
         grain.set(texture,fresh?0:duration);
         if(!fresh && !changed) return;
         double samples=rate*.001*ms;
         for(int i=0;i<count;i++) {
             requested.smooth[i]=int(std::round(samples*spread[i]));
-            requested.grain[i]=base[i]+int(std::round(samples*cluster[i]));
+            requested.grain[i]=int(std::round(base[i]*scale))+int(std::round(samples*cluster[i]));
         }
         pending=!fresh;
         if(fresh) {current=requested;left=0;}

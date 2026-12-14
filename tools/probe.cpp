@@ -21,9 +21,9 @@ void bench(bool quality=false,bool spatial=false,bool room=false,bool onset=fals
         }
         settings.spatial=mode%2; settings.diffusion=1; settings.low=1.1f;
         settings.high=.42f; settings.movement=.15f;
-        if(evolve) settings.evolution={1.5f,.65f,.65f,60,15,55,70,.13f};
+        if(evolve) settings.evolution={1.5f,.65f,65,60,15,55,70,.13f};
         if(onset) {settings.buildupMs=210;settings.texture=.32f;settings.modulation=.18f;}
-        if(spatial) settings.space={80,80,90,30,25,-20,true,3,-9,45,30,-60};
+        if(spatial) settings.space={80,90,30,25,-20,true,3,-9,45,30,-60};
         if(room) {
             settings.spatial=false;
             settings.room.mode=1;
@@ -82,7 +82,7 @@ int main(int argc,char** argv) try {
             if(!(v>=lo && v<=hi)) throw std::runtime_error("Invalid evolution setting");
             return v;
         };
-        s.evolution={read(1,.25f,2),read(2,.25f,2),read(3,0,5),read(4,-180,180),
+        s.evolution={read(1,.25f,2),read(2,.25f,2),read(3,0,100),read(4,-180,180),
                      read(5,-90,90),read(6,-100,100),read(7,0,180),read(8,.01f,.5f)};
         argc-=9;
     }
@@ -94,7 +94,7 @@ int main(int argc,char** argv) try {
              s.modulation>=0 && s.modulation<=1)) throw std::runtime_error("Invalid onset setting");
         argc-=4;
     }
-    if(argc!=9 && argc!=17 && argc!=29 && argc!=53) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [envelopment bias az el height spread colour upper lower yaw pitch roll [24 room parameters]]] [--onset ms texture modulation] [--evolve upper lower seconds az el tone width rate] [--materials link rear front right left floor ceiling] | bench");
+    if(argc!=9 && argc!=17 && argc!=28 && argc!=52) throw std::runtime_error("probe in.f32 out.f32 rate rt preMs wetDb width block [lines diffusion low high motion speed hoa memory [focus az el height spread colour upper lower yaw pitch roll [24 room parameters]]] [--onset ms texture modulation] [--evolve upper lower percent az el tone width rate] [--materials link rear front right left floor ceiling] | bench");
     std::ifstream in(argv[1],std::ios::binary);
     int rate=std::stoi(argv[3]),block=std::stoi(argv[8]);
     s.rt=std::stof(argv[4]);s.preMs=std::stof(argv[5]);s.wetDb=std::stof(argv[6]);s.width=std::stoi(argv[7]);
@@ -103,31 +103,31 @@ int main(int argc,char** argv) try {
         s.low=std::stof(argv[11]);s.high=std::stof(argv[12]);s.movement=std::stof(argv[13]);
         s.rate=std::stof(argv[14]);s.spatial=std::stoi(argv[15])!=0;s.memory=std::stof(argv[16]);
     }
-    if(argc>=29) {
+    if(argc>=28) {
         auto arg=[&](int i,float lo,float hi) {
             float v=std::stof(argv[i]);
             if(!(v>=lo && v<=hi)) throw std::runtime_error("Invalid spatial setting");
             return v;
         };
-        s.space={arg(17,0,100),arg(18,0,100),arg(19,-180,180),arg(20,-90,90),arg(21,-100,100),arg(22,-100,100),
-            arg(23,0,1)>.5f,arg(24,-12,6),arg(25,-12,6),arg(26,-180,180),arg(27,-180,180),arg(28,-180,180)};
-        if(argc==53) {
+        s.space={arg(17,0,100),arg(18,-180,180),arg(19,-90,90),arg(20,-100,100),arg(21,-100,100),
+            arg(22,0,1)>.5f,arg(23,-12,6),arg(24,-12,6),arg(25,-180,180),arg(26,-180,180),arg(27,-180,180)};
+        if(argc==52) {
             auto& p=s.room;
-            p.mode=int(arg(29,0,2));p.wet=arg(30,0,100);
-            p.earlyDb=arg(31,-60,6);p.muteEarly=arg(32,0,1)>.5f;
-            p.lateDb=arg(33,-60,6);p.muteLate=arg(34,0,1)>.5f;
-            p.memory=arg(35,0,100);
+            p.mode=int(arg(28,0,2));p.wet=arg(29,0,100);
+            p.earlyDb=arg(30,-60,6);p.muteEarly=arg(31,0,1)>.5f;
+            p.lateDb=arg(32,-60,6);p.muteLate=arg(33,0,1)>.5f;
+            p.memory=arg(34,0,100);
             auto& g=p.geometry;
-            g.order=int(arg(36,1,3));g.damping=arg(37,0,100);
+            g.order=int(arg(35,1,3));g.damping=arg(36,0,100);
             for(int j=0;j<3;j++) {
-                g.dimensions[j]=arg(38+j,2,100);
-                g.source[j]=arg(41+j,0,100);g.listener[j]=arg(44+j,0,100);
+                g.dimensions[j]=arg(37+j,2,100);
+                g.source[j]=arg(40+j,0,100);g.listener[j]=arg(43+j,0,100);
             }
-            for(int j=0;j<6;j++) g.absorption[j]=arg(47+j,0,100);
+            for(int j=0;j<6;j++) g.absorption[j]=arg(46+j,0,100);
         }
     }
     if(!in || rate<8000 || rate>384000 || block<1 || block>65536 ||
-       !(s.rt>=.15f && s.rt<=80 && s.preMs>=0 && s.preMs<=250 && s.wetDb>=-60 && s.wetDb<=12)
+       !(s.rt>=.15f && s.rt<=80 && s.preMs>=0 && s.preMs<=250 && s.wetDb>=-60 && s.wetDb<=24)
        || !(s.diffusion>=0 && s.diffusion<=1 && s.low>=.25 && s.low<=2 && s.high>=.1f && s.high<=1.5f &&
          s.movement>=0 && s.movement<=1 && s.rate>=.02f && s.rate<=1 && s.memory>=0 && s.memory<=1)
        || (s.lines!=16 && s.lines!=32 && s.lines!=64)

@@ -50,12 +50,53 @@ static void testSpace() {
             CHECK(std::abs(energy-k)<.0001);
             CHECK(a>b*1.5);
         };
-        checkMask({.envelopment=0},front,n3d(-1,0,0));
-        checkMask({.bias=100,.azimuth=90},left,n3d(0,-1,0));
+        checkMask({.focus=100},front,n3d(-1,0,0));
+        checkMask({.focus=100,.azimuth=90},left,n3d(0,-1,0));
         checkMask({.height=100},up,n3d(0,0,-1));
         checkMask({.spread=-100},front,up);
         checkMask({.spread=100},up,front);
-        checkMask({.bias=100,.yaw=90},left,n3d(0,-1,0));
+        checkMask({.focus=100,.yaw=90},left,n3d(0,-1,0));
+        // Aiming is silent until focus is raised. Compare diffuse-input
+        // energy along the target with total field energy across all orders.
+        direction({.azimuth=-147,.elevation=72},left,left);
+        auto concentration=[&](Space p,Frame target) {
+            s.clear();s.configure(p,k);
+            double total=0,toward=0;
+            for(int i=0;i<k;++i) {
+                Frame v{};v[i]=1;s.process(v);
+                total+=power(v,0,k);
+                double dot=0;
+                for(int j=0;j<k;++j) dot+=v[j]*target[j];
+                toward+=dot*dot/k;
+            }
+            CHECK(std::abs(total-k)<.0001);
+            return toward/total;
+        };
+        double last=0;
+        for(float amount:{0.f,25.f,50.f,75.f,100.f}) {
+            double now=concentration({.focus=amount,.azimuth=90},left);
+            CHECK(now>last+.04 || amount==0);
+            last=now;
+        }
+        CHECK(last>.97);
+        CHECK(concentration({.height=100},up)<.65);
+        for(float h:{-100.f,100.f}) for(float q:{-100.f,100.f}) {
+            CHECK(concentration({.focus=100,.elevation=90,.height=h,.spread=q},up)>.97);
+            CHECK(concentration({.focus=100,.azimuth=90,.height=h,.spread=q},left)>.97);
+        }
+        // The two vertical controls keep their individual direction of action.
+        checkMask({.height=100,.spread=100},up,n3d(0,0,-1));
+        checkMask({.height=-100,.spread=100},n3d(0,0,-1),up);
+        checkMask({.height=100,.spread=-100},front,n3d(0,0,-1));
+        s.clear();s.configure({},k);
+        s.configure({.focus=100,.azimuth=90},k);
+        float previous=0;
+        for(int t=0;t<4000;t++){
+            Frame mono{};mono[0]=1;s.process(mono);
+            CHECK(mono[1]>=previous && mono[1]-previous<.001f);
+            previous=mono[1];
+        }
+        CHECK(previous>1.5f);
         auto colour=[&](Frame src,bool enabled,bool dc){
             s.clear();s.configure({.colour=enabled,.upper=6,.lower=-12},k);
             Frame y{};
@@ -74,7 +115,7 @@ static void testSpace() {
         Return a,b;a.prepare(48000);b.prepare(48000);
         Settings plain;plain.width=k;
         auto shaped=plain;
-        shaped.space={0,90,90,25,-70,50,true,5,-11,70,25,-40};
+        shaped.space={90,90,25,-70,50,true,5,-11,70,25,-40};
         a.configure(plain);b.configure(shaped);
         for(int t=0;t<24000;t++){
             auto x=a.tick(t==0),y=b.tick(t==0);

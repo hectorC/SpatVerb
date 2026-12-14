@@ -41,7 +41,7 @@ local function save(name)
   r.GetSetProjectInfo_String(0,"RENDER_PATTERN",name,true)
   r.Main_SaveProjectEx(0,root.."/"..name..".rpp",8)
 end
-local _,mode=r.TrackFX_GetParamName(t,fx,31)
+local _,mode=r.TrackFX_GetParamName(t,fx,30)
 if not mode:find("Reverb model") then
   log("Unexpected plugin revision",mode)
   save("wrongVersion")
@@ -50,45 +50,45 @@ if not mode:find("Reverb model") then
   return
 end
 local defaults={}
-for i=31,54 do defaults[i]=r.TrackFX_GetParamNormalized(t,fx,i) end
+for i=30,53 do defaults[i]=r.TrackFX_GetParamNormalized(t,fx,i) end
 local function room(name,values)
-  r.TrackFX_SetParamNormalized(t,fx,73,values[73] or 1)
-  for i=31,54 do r.TrackFX_SetParamNormalized(t,fx,i,values[i] or defaults[i]) end
+  r.TrackFX_SetParamNormalized(t,fx,72,values[72] or 1)
+  for i=30,53 do r.TrackFX_SetParamNormalized(t,fx,i,values[i] or defaults[i]) end
   if name then save(name) end
 end
 local function space(values)
-  local limits={{0,100},{0,100},{-180,180},{-90,90},{-100,100},{-100,100},{0,1},{-12,6},{-12,6},{-180,180},{-180,180},{-180,180}}
+  local limits={{0,100},{-180,180},{-90,90},{-100,100},{-100,100},{0,1},{-12,6},{-12,6},{-180,180},{-180,180},{-180,180}}
   for i,bounds in ipairs(limits) do
-    local val=values[i] or (i==1 and 100 or 0)
+    local val=values[i] or 0
     r.TrackFX_SetParamNormalized(t,fx,18+i,(val-bounds[1])/(bounds[2]-bounds[1]))
   end
 end
 save("third")
 -- Midpoint maps to 130 ms for buildup. Keep normalised percentages exact.
-for i=55,57 do r.TrackFX_SetParamNormalized(t,fx,i,.5) end
+for i=54,56 do r.TrackFX_SetParamNormalized(t,fx,i,.5) end
 save("onset")
-for i=55,57 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
+for i=54,56 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
 local evolution={1,0,.5,.75,.5,0,.5,.5}
 local original={}
 for j,v in ipairs(evolution) do
-  original[j]=r.TrackFX_GetParamNormalized(t,fx,57+j)
-  r.TrackFX_SetParamNormalized(t,fx,57+j,v)
+  original[j]=r.TrackFX_GetParamNormalized(t,fx,56+j)
+  r.TrackFX_SetParamNormalized(t,fx,56+j,v)
 end
 save("evolution")
-for j,v in ipairs(original) do r.TrackFX_SetParamNormalized(t,fx,57+j,v) end
-room("roomSend",{[31]=1})
-r.TrackFX_SetParamNormalized(t,fx,66,1)
-for i,m in ipairs({4,2,6,6,3,4}) do r.TrackFX_SetParamNormalized(t,fx,66+i,m/7) end
+for j,v in ipairs(original) do r.TrackFX_SetParamNormalized(t,fx,56+j,v) end
+room("roomSend",{[30]=1})
+r.TrackFX_SetParamNormalized(t,fx,65,1)
+for i,m in ipairs({4,2,6,6,3,4}) do r.TrackFX_SetParamNormalized(t,fx,65+i,m/7) end
 save("acoustics")
-for i=66,72 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
-room("earlyOnly",{[31]=1,[36]=1})
+for i=65,71 do r.TrackFX_SetParamNormalized(t,fx,i,0) end
+room("earlyOnly",{[30]=1,[35]=1})
 -- Direct gain spans -60 to +6 dB with the centre at -12 dB.
 local unity=(60/66)^(math.log(.5)/math.log(48/66))
-room("roomInsert",{[31]=1,[73]=0,[32]=unity})
-room("wetInsert",{[31]=1})
-room("roomFull",{[31]=1,[37]=.8,[38]=1,[44]=.75,[53]=.8})
+room("roomInsert",{[30]=1,[72]=0,[31]=unity})
+room("wetInsert",{[30]=1})
+room("roomFull",{[30]=1,[36]=.8,[37]=1,[43]=.75,[52]=.8})
 room(nil,{})
-space({80,80,90,30,25,-20,1,3,-9,45,30,-60})
+space({80,90,30,25,-20,1,3,-9,45,30,-60})
 save("spatial")
 space({})
 r.TrackFX_SetParamNormalized(t,fx,5,0)
@@ -176,24 +176,24 @@ for _,name in ipairs({"BinauralDecoder","sparta_ambiBIN"}) do
     end
     save(name)
     if name=="BinauralDecoder" then
-      room("iemRoom",{[31]=1})
-      room("iemEarly",{[31]=1,[36]=1})
-      room("iemFirst",{[31]=1,[36]=1,[38]=0})
-      room("iemThird",{[31]=1,[36]=1,[38]=1})
-      room("iemSourceLeft",{[31]=1,[73]=0,[32]=.5,[44]=.75})
-      room("iemSourceRight",{[31]=1,[73]=0,[32]=.5,[44]=.25})
-      room("iemMemory",{[31]=1,[36]=1,[37]=1})
-      room("iemHard",{[31]=1,[36]=1,[38]=1,[39]=.08,[49]=.08,[50]=.08,[51]=.08,[52]=.08,[53]=.08,[54]=.08})
-      room("iemSoft",{[31]=1,[36]=1,[38]=1,[39]=.8,[49]=.8,[50]=.8,[51]=.8,[52]=.8,[53]=.8,[54]=.8})
-      room("iemSmall",{[31]=1,[36]=1,[40]=.22,[41]=.2,[42]=.14})
-      room("iemLarge",{[31]=1,[36]=1,[40]=.72,[41]=.64,[42]=.54})
+      room("iemRoom",{[30]=1})
+      room("iemEarly",{[30]=1,[35]=1})
+      room("iemFirst",{[30]=1,[35]=1,[37]=0})
+      room("iemThird",{[30]=1,[35]=1,[37]=1})
+      room("iemSourceLeft",{[30]=1,[72]=0,[31]=.5,[43]=.75})
+      room("iemSourceRight",{[30]=1,[72]=0,[31]=.5,[43]=.25})
+      room("iemMemory",{[30]=1,[35]=1,[36]=1})
+      room("iemHard",{[30]=1,[35]=1,[37]=1,[38]=.08,[48]=.08,[49]=.08,[50]=.08,[51]=.08,[52]=.08,[53]=.08})
+      room("iemSoft",{[30]=1,[35]=1,[37]=1,[38]=.8,[48]=.8,[49]=.8,[50]=.8,[51]=.8,[52]=.8,[53]=.8})
+      room("iemSmall",{[30]=1,[35]=1,[39]=.22,[40]=.2,[41]=.14})
+      room("iemLarge",{[30]=1,[35]=1,[39]=.72,[40]=.64,[41]=.54})
       room(nil,{})
       for _,example in ipairs({
-        {"frontal",{0}},{"left",{100,100,90}},{"right",{100,100,-90}},
-        {"upper",{100,0,0,0,100}},{"lower",{100,0,0,0,-100}},
-        {"horizon",{100,0,0,0,0,-100}},{"poles",{100,0,0,0,0,100}},
-        {"brightTop",{100,0,0,0,0,0,1,6,-12}},{"brightBase",{100,0,0,0,0,0,1,-12,6}},
-        {"rotate",{100,100,90,0,0,0,0,0,0,180}}
+        {"frontal",{100}},{"left",{100,90}},{"right",{100,-90}},
+        {"upper",{0,0,0,100}},{"lower",{0,0,0,-100}},
+        {"horizon",{0,0,0,0,-100}},{"poles",{0,0,0,0,100}},
+        {"brightTop",{0,0,0,0,0,1,6,-12}},{"brightBase",{0,0,0,0,0,1,-12,6}},
+        {"rotate",{100,90,0,0,0,0,0,0,180}}
       }) do
         space(example[2])
         save(example[1])
@@ -209,7 +209,7 @@ for _,name in ipairs({"BinauralDecoder","sparta_ambiBIN"}) do
       r.InsertMedia(root.."/Orbit-in-RAW-HOA16-DO-NOT-PLAY.wav",0)
       r.TrackFX_SetParamNormalized(t,fx,9,1)
       save("iemOrbit")
-      space({100,0,0,0,0,0,0,0,0,90})
+      space({0,0,0,0,0,0,0,0,90})
       save("orbitYaw")
       space({})
       r.TrackFX_SetParamNormalized(t,fx,10,0)

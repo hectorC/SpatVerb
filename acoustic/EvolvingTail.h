@@ -2,10 +2,10 @@
 #include "acoustic/Network.h"
 
 namespace sv {
-// Three phase-aligned paths, all outside the dry and image-source branches.
+// Each active decay has a phase-aligned focus path when expansion is on.
 // Only the primary network runs with neutral settings.
 class EvolvingTail {
-    Network upper,lower,shortTail;
+    Network upper,lower,shortTail,shortLower;
     Ramp split,focus,bass,treble,width,rate;
     std::array<Ramp,maxChannels> direction{};
     Frame low{};
@@ -16,17 +16,17 @@ class EvolvingTail {
 public:
     const auto& lengths() const {return upper.lengths;}
     double energy() const {
-        return upper.energy()+(divide?lower.energy():0)+(expand?shortTail.energy():0);
+        return upper.energy()+(divide?lower.energy():0)+(expand?shortTail.energy()+(divide?shortLower.energy():0):0);
     }
     void prepare(double sampleRate,int size) {
         fs=sampleRate;
-        for(auto* n:{&upper,&lower,&shortTail}) n->prepare(fs,size);
+        for(auto* n:{&upper,&lower,&shortTail,&shortLower}) n->prepare(fs,size);
         double c=std::tan(std::numbers::pi*1500/fs);
         pole=float(c/(1+c));
         clear();
     }
     void clear() {
-        upper.clear();lower.clear();shortTail.clear();
+        upper.clear();lower.clear();shortTail.clear();shortLower.clear();
         phase=0;low={};fresh=true;divide=expand=false;
     }
     void configure(Settings p) {
@@ -37,27 +37,37 @@ public:
         split.set(separate?1.f:0.f,samples);
         if(separate && !divide) {
             if(!fresh) lower.follow(upper,true);
+            if(expand) shortLower.follow(shortTail,true);
             divide=true;
         }
         if(divide) {
             p.rt=rt*e.lower;
             lower.configure(p);
         }
-        focus.set(e.expansion>0?1.f:0.f,samples);
-        if(e.expansion>0) {
-            lastTime=e.expansion;
+        float seconds=e.expansionSeconds(rt);
+        focus.set(seconds>0?1.f:0.f,samples);
+        if(seconds>0) {
+            lastTime=seconds;
             if(!expand) {
                 if(!fresh) {
                     shortTail.clear();
                     shortTail.follow(upper,false);
+                    if(divide) {
+                        shortLower.clear();
+                        shortLower.follow(lower,false);
+                    }
                 }
                 low={};expand=true;
             }
         }
         if(expand) {
-            // Additional 20 dB of attenuation per expansion interval. Every
-            // note has its own focused part even during continuous playback.
-            p.rt=rt*std::min(e.upper,e.lower);
+            // Match both decay envelopes. The shorter hemisphere must not
+            // determine how quickly the longer one loses its direction.
+            if(divide) {
+                p.rt=rt*e.lower;
+                shortLower.configure(p,lastTime);
+            }
+            p.rt=rt*e.upper;
             shortTail.configure(p,lastTime);
             float az=e.azimuth*std::numbers::pi_v<float>/180;
             float el=e.elevation*std::numbers::pi_v<float>/180;
@@ -78,13 +88,12 @@ public:
         float mix=split.next();
         if(divide) bottom=lower.tick(input,gate,&upper);
         auto y=upper.tick(input,gate);
-        if(divide) {
-            shape.split(y,bottom,mix);
-            if(mix==0) divide=false;
-        }
+        if(divide) shape.split(y,bottom,mix);
         float f=focus.next();
         if(expand) {
+            if(divide) bottom=shortLower.tick(input,gate,&shortTail);
             auto early=shortTail.tick(input,gate);
+            if(divide) shape.split(early,bottom,mix);
             float lo=bass.next(),hi=treble.next();
             for(int i=0;i<maxChannels;i++) {
                 float delta=(early[i]-low[i])*pole;
@@ -97,6 +106,7 @@ public:
             }
             if(f==0) expand=false;
         }
+        if(mix==0) divide=false;
         float swing=width.next(),hz=rate.next();
         if(swing!=0) {
             shape.sway(y,swing*float(std::sin(phase)));

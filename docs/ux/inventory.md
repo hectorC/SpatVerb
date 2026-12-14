@@ -1,8 +1,8 @@
-# SpatVerb 0.10 · Parameter inventory
+# SpatVerb 0.13 · Parameter inventory
 
 [Open the interactive wireframe](index.html) · [Read the design decisions](README.md)
 
-These are the 74 controls in the v0.10 host layout, in host order. The editor labels are shared by the VST3 and the prototype. The two input rows share one selector. Ranges and defaults in the host table describe v0.10. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the editor. Muting and Freeze can also suspend audible changes.
+These are the 76 controls in the v0.13 host layout, in host order. The two input rows share one selector. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the editor. Muting and Freeze can also suspend audible changes.
 
 ## Input, output and network
 
@@ -10,13 +10,13 @@ These are the 74 controls in the v0.10 host layout, in host order. The editor la
 |---|---|---|---|---|---|---|---|
 | `rt` | Decay RT60 (s) | Decay time | Decay | 0.15 to 20 s | 1.8 s | Manual decay, including when Room is bypassed | Set the time it takes the midrange of the tail to drop by 60 dB. Longer times let sounds overlap more. |
 | `pre` | Pre-delay (ms) | Pre-delay | Decay | 0 to 250 ms | 0 ms | Manual decay, including when Room is bypassed | Delay the tail to separate it from the original sound. At 0 ms, the tail typically starts about 19 ms after the input. |
-| `trim` | Input (dB) | Input gain | Mix | −60 to +12 dB (minimum is silence) | 0 dB | Always | Adjust the level going into SpatVerb. This affects the direct sound, early reflections and reverb tail together. |
-| `wet` | Wet (dB) | Reverb gain | Mix | −60 to +12 dB (minimum is silence) | -12 dB | Always | Adjust the early reflections and reverb tail together. The direct sound stays at the same level. |
-| `mute` | Mute input / keep tail | Mute input | Mix | Off / On | Off | Always | Mute the incoming sound, including the direct signal. Use this to hear the existing tail decay on its own. |
+| `trim` | Input (dB) | Input gain | Bottom toolbar | −60 to +24 dB (minimum is silence) | 0 dB | Always | Adjust the level going into SpatVerb. This affects the direct sound, early reflections and reverb tail together. |
+| `wet` | Wet (dB) | Reverb gain | Bottom toolbar | −60 to +24 dB (minimum is silence) | -12 dB | Always | Adjust the early reflections and reverb tail together. The direct sound stays at the same level. |
+| `mute` | Mute input / keep tail | Mute input | Bottom toolbar | Off / On | Off | Always | Mute the incoming sound, including the direct signal. Use this to hear the existing tail decay on its own. |
 | `order` | Output order | Ambisonic order | Routing | 1  /  4 ch / 2  /  9 ch / 3  /  16 ch / 4  /  25 ch / 5  /  36 ch | 3  /  16 ch | Always | Higher orders give you finer control over direction and use more channels. Match the order to your decoder. |
 | `norm` | ACN | Normalization | Routing | SN3D / N3D | SN3D | Always | Match SN3D or N3D to the Ambisonic input and decoder. A mismatch changes the balance between channels. |
 | `source` | Input | Input signal | Routing | Channel 1 / (L + R) / 2 / Stereo pair (+/- 30 deg) | Channel 1 | Always | Choose mono, stereo or Ambisonic audio. Mono sum combines left and right, so sounds with opposite polarity can cancel. |
-| `silence` | Mute wet | Mute reverb | Mix | Off / On | Off | Always | Mute the early reflections and tail while the reverb keeps running. You can still hear the direct sound. |
+| `silence` | Mute wet | Mute reverb | Bottom toolbar | Off / On | Off | Always | Mute the early reflections and tail while the reverb keeps running. You can still hear the direct sound. |
 | `hoa` | Ambisonic input override | Input signal · Ambisonic | Routing | Off / On | Off | Always | Use an Ambisonic mix as the input to Diffuse Field. Match the order and normalization to your mix and decoder. |
 | `memory` | Spatial input onset (%) | Input direction in onset | Routing | 0 to 100 % | 35 % | Stereo pair or Ambisonic | Raise this to preserve more of the original direction as the reverb begins. High settings can produce a distinct echo. |
 | `diffuse` | Diffusion (%) | Diffusion | Decay | 0 to 100 % | 100 % | Always | Control the density at the start of the tail. Increase diffusion for a smoother sound with fewer distinct echoes. |
@@ -32,17 +32,16 @@ These are the 74 controls in the v0.10 host layout, in host order. The editor la
 
 | Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
-| `envelopment` | Envelopment (%) | Envelopment | Creative / Space | 0 to 100 % | 100 % | Always | Lower this to emphasize reverb in front of the listener. At 100% the reverb can surround the listener evenly. |
-| `bias` | Directional bias (%) | Focus amount | Creative / Space | 0 to 100 % | 0 % | Always | Raise this to hear more reverb from one direction. Use azimuth and elevation to aim it. |
-| `azimuth` | Azimuth (deg) | Focus azimuth | Creative / Space | -180 to 180 ° | 0 ° | Focus amount above zero | Aim the reverb around the listener. 0° is in front, +90° is left and −90° is right. |
-| `elevation` | Elevation (deg) | Focus elevation | Creative / Space | -90 to 90 ° | 0 ° | Focus amount above zero | Aim the reverb above or below the listener. From ear level at 0°, positive angles point up and negative angles point down. |
-| `height` | Lower / upper (%) | Below ↔ above | Creative / Space | -100 to 100 % | 0 % | Always | Shift the balance of the reverb vertically. Positive values favour sound from above and negative values favour sound from below. |
-| `spread` | Horizon / poles (%) | Horizon ↔ poles | Creative / Space | -100 to 100 % | 0 % | Always | Negative values emphasize reverb at ear level. Positive values emphasize sound from overhead and directly below. |
+| `bias` | Spatial Focus (%) | Spatial Focus | Creative / Space | 0 to 100 % | 0 % | Always | Concentrate the reverb in the direction set by Azimuth and Elevation. At 0% the field keeps its natural spread. At 100% most of the reverb comes from one direction. |
+| `azimuth` | Azimuth (deg) | Azimuth | Creative / Space | -180 to 180 ° | 0 ° | Elevation between −90° and +90°, excluding the endpoints | Aim Spatial Focus before rotation. 0° is in front, +90° is left and −90° is right. At 0% focus you can set the direction without changing the sound. |
+| `elevation` | Elevation (deg) | Elevation | Creative / Space | -90 to 90 ° | 0 ° | Always | Aim Spatial Focus above or below ear level. At +90° the focus is overhead and at −90° it is directly below. Azimuth has no effect at either extreme. |
+| `height` | Lower / upper (%) | Below ↔ above | Creative / Space | -100 to 100 % | 0 % | Always | Shift the balance of the surrounding reverb vertically. Positive values favour sound from above and negative values favour sound from below. |
+| `spread` | Horizon / poles (%) | Horizon ↔ poles | Creative / Space | -100 to 100 % | 0 % | Always | Shape the surrounding reverb. Negative values favour ear level, positive values favour both overhead and directly below. |
 | `colour` | Vertical colour | Vertical tone | Creative / Tone | Off / On | Off | Always | Adjust the brightness of the reverb above and below the listener separately. The decay times stay the same. |
 | `upper` | Upper highs (dB) | Treble above | Creative / Tone | -12 to 6 dB | 0 dB | Vertical tone on | Boost or cut the treble in the reverb above the listener. Reduce it for a darker sound overhead. |
 | `lower` | Lower highs (dB) | Treble below | Creative / Tone | -12 to 6 dB | 0 dB | Vertical tone on | Boost or cut the treble in the reverb below the listener. Raise it to make reflections from below sound brighter. |
-| `yaw` | Wet yaw (deg) | Rotate left / right | Creative / Space | -180 to 180 ° | 0 ° | Always | Turn the reflections and tail around the listener. Positive angles turn the sound to the left, negative angles to the right. |
-| `pitch` | Wet pitch (deg) | Tilt up / down | Creative / Space | -180 to 180 ° | 0 ° | Always | Tilt the reflections and tail up or down. Positive angles raise the sound in front of the listener and lower it behind. |
+| `yaw` | Wet yaw (deg) | Rotation | Creative / Space | -180 to 180 ° | 0 ° | Always | Turn the reflections and tail around the listener. Positive angles turn the sound to the left, negative angles to the right. |
+| `pitch` | Wet pitch (deg) | Tilt | Creative / Space | -180 to 180 ° | 0 ° | Always | Tilt the reflections and tail up or down. Positive angles raise the sound in front of the listener and lower it behind. |
 | `roll` | Wet roll (deg) | Roll | Creative / Space | -180 to 180 ° | 0 ° | Always | Tilt the reflections and tail from side to side. Positive angles raise the left side and lower the right. |
 
 ## Room and balance
@@ -88,18 +87,18 @@ These are the 74 controls in the v0.10 host layout, in host order. The editor la
 | `modulation` | Delay modulation (%) | Pitch drift | Creative / Texture | 0 to 100 % | 0 % | Always | Add gradual pitch changes to the tail. Higher settings make the pitch bend more obvious on sustained notes. |
 | `upperTime` | Upper decay ratio | Decay above | Creative / Evolution | 0.25 to 2 × | 1 × | Always | Adjust how long the tail lasts above the listener. At 2× it lasts twice as long as the main decay setting. |
 | `lowerTime` | Lower decay ratio | Decay below | Creative / Evolution | 0.25 to 2 × | 1 × | Always | Adjust how long the tail lasts below the listener. At 0.5× it fades in half the main decay time. |
-| `expansion` | Expansion (s) | Expansion time | Creative / Evolution | 0 to 5 s | 0 s | Always | Set how long the tail stays focused in one direction before spreading around the listener. At 0 s the effect is off. |
-| `startAz` | Start azimuth (deg) | Start azimuth | Creative / Evolution | -180 to 180 ° | 0 ° | Expansion time above zero | Set the direction of the tail before it spreads or rotates. 0° is in front, +90° is left and −90° is right. |
-| `startEl` | Start elevation (deg) | Start elevation | Creative / Evolution | -90 to 90 ° | 0 ° | Expansion time above zero | Aim the start of the tail before it spreads. Positive angles place it above the listener and negative angles below. |
-| `focusTone` | Focus lows / highs (%) | Focus bass ↔ treble | Creative / Evolution | -100 to 100 % | 0 % | Expansion time above zero | Choose which frequencies sound most focused as the tail begins. Negative values favour bass and positive values favour treble. |
-| `sway` | Sway width (deg) | Sway angle | Creative / Evolution | 0 to 180 ° | 0 ° | Always | Set how far the tail swings left and right. At 0° the movement stops. |
-| `swayRate` | Sway rate (Hz) | Sway rate | Creative / Evolution | 0.01 to 0.5 Hz | 0.08 Hz | Sway angle above zero | Set the speed of the side-to-side movement. At 0.1 Hz a full cycle takes 10 seconds. |
+| `expansion` | Expansion (%) | Expansion | Creative / Evolution | 0 to 100 % | 0 % | Always | Set how long each sound takes to spread as a percentage of the longer decay above or below. At 0% there is no initial focus. Try 75% to hear Sway. |
+| `startAz` | Start azimuth (deg) | Start azimuth | Creative / Evolution | -180 to 180 ° | 0 ° | Expansion above zero | Set the direction of the tail before it spreads or rotates. 0° is in front, +90° is left and −90° is right. |
+| `startEl` | Start elevation (deg) | Start elevation | Creative / Evolution | -90 to 90 ° | 0 ° | Expansion above zero | Aim the start of the tail before it spreads. Positive angles place it above the listener and negative angles below. |
+| `focusTone` | Focus lows / highs (%) | Focus bass ↔ treble | Creative / Evolution | -100 to 100 % | 0 % | Expansion above zero | Choose which frequencies sound most focused as the tail begins. Negative values favour bass and positive values favour treble. |
+| `sway` | Sway width (deg) | Sway angle | Creative / Evolution | 0 to 180 ° | 0 ° | Always | Swing the tail left and right by up to this angle. Sway can be subtle on diffuse reverb. Raise Expansion to make it clearer. |
+| `swayRate` | Sway rate (Hz) | Sway rate | Creative / Evolution | 0.01 to 0.5 Hz | 0.08 Hz | Sway angle above zero | Set the speed of the swing. At 0.1 Hz a full cycle takes 10 seconds. Freeze pauses the movement. |
 
 ## Decay source
 
 | Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
 |---|---|---|---|---|---|---|---|
-| `tailModel` | Late decay | Decay source | Decay | Manual / Physical | Manual | Room Simulation with mono input | Physical uses room size and materials to set decay, pre-delay and buildup. Manual restores your own settings. |
+| `tailModel` | Late decay | Decay source | Decay | Manual / Physical | Manual | Room Simulation with mono input | Physical uses room size and materials to shape the tail. Manual restores your decay and timing controls. Materials still affect early reflections in both settings. |
 
 ## Materials
 
@@ -112,6 +111,14 @@ These are the 74 controls in the v0.10 host layout, in host order. The editor la
 | `floorMat` | Floor material | Floor material | Acoustic / Materials | Custom / Concrete / Glass / Wood / Plaster / Carpet / Curtain / Acoustic panel | Custom | Room Simulation with mono input | Choose a material for the floor. Softer finishes usually reflect less treble and can shorten the tail in Physical mode. |
 | `ceilingMat` | Ceiling material | Ceiling material | Acoustic / Materials | Custom / Concrete / Glass / Wood / Plaster / Carpet / Curtain / Acoustic panel | Custom | Room Simulation with mono input | Choose a material for the ceiling. Softer finishes usually reflect less treble and can shorten the tail in Physical mode. |
 | `directMute` | Mute direct sound | Mute direct sound | Sound components | Off / On | Off | Always | Mute the original sound without changing its level. Use this when you already have the dry signal in your mix. |
+
+## Room response
+
+| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |
+|---|---|---|---|---|---|---|---|
+| `reference` | Reference distance (m) | Reference distance | Acoustic / Room | 0.1 to 10 m | 1 m | Room Simulation with mono input | Set the distance where the direct sound and each reflection start to lose level. Beyond this point, doubling the path length reduces its level by 6 dB. |
+| `travel` | Sound travel time | Sound travel time | Acoustic / Room | Off / On | Off | Room Simulation with mono input | Delay the whole room by about 2.9 ms per metre between source and listener. Leave off to keep the direct sound in sync with the original. |
+| `modes` | Bass resonances (%) | Bass resonances | Acoustic / Room | 0 to 100 % | 50 % | Room Simulation with Physical decay | Emphasize low notes that resonate between opposite surfaces. Room size sets the pitches. Moving the source or listener changes their strength. Set to 0% to turn off. |
 
 ## Monitoring controls
 

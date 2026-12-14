@@ -77,7 +77,7 @@ inline std::vector<float> balancedKernel(double fs,const int (&pattern)[150]) {
     return kernel;
 }
 
-class Balanced {
+template<int channelsCount> class Balanced {
     // The first block runs directly. Its duration pays for the next
     // overlap-add block, so no latency or host block alignment is needed.
     static constexpr int block=64;
@@ -95,7 +95,7 @@ class Balanced {
             recent.fill(0);tail.fill(0);overlap.fill(0);
         }
     };
-    std::array<Channel,1+maxChannels> channels;
+    std::array<Channel,channelsCount> channels;
     void advance(Channel& c) const {
         auto& current=c.history[c.cursor];
         for(int j=0;j<block;j++) {
@@ -122,8 +122,10 @@ class Balanced {
 public:
     void prepare(const std::vector<float>& h) {
         fft.prepare(2*block);
-        std::copy_n(h.begin(),block,head.begin());
-        filters.assign((h.size()-1)/block,{});
+        // Compact-room kernels at low sample rates can fit in the head.
+        head.fill(0);
+        std::copy_n(h.begin(),std::min(h.size(),size_t(block)),head.begin());
+        filters.assign(std::max(size_t(1),(h.size()-1)/block),{});
         for(size_t i=block;i<h.size();i++) filters[i/block-1][i%block]=h[i];
         for(auto& f:filters) fft.run(f.data());
         for(auto& c:channels) c.history.resize(filters.size());

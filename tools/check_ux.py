@@ -16,4 +16,4 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                          capture_output=True,timeout=45,check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     title=re.search('<title>(.*?)</title>',proc.stdout.decode('utf8'))[1]
     print(title)
-    if title!='PASS 77 design controls':sys.exit(1)
+    if title!='PASS 76 design controls':sys.exit(1)

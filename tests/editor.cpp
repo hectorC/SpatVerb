@@ -1,5 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <iostream>
+#include "../plugin/EvolutionPreview.h"
+#include "../plugin/FactoryPresets.h"
 using namespace juce;
 #define CHECK(test) do { if (!(test)) { std::cerr<<"Failed: "<<#test<<std::endl;return 1; } } while(false)
 template<typename T> T* findControl(Component& parent,const String& name) {
@@ -15,6 +17,18 @@ struct AutomationWatch final : AudioProcessorParameter::Listener {
     void parameterValueChanged(int,float) override {++writes;}
 };
 int main(int argc,char** argv) {
+    ui::EvolutionPreview motion;
+    CHECK(!motion.advance(1,0,.25f,false));
+    CHECK(motion.advance(1,90,.25f,false));
+    CHECK(motion.concentration()==0 && motion.swing(90)==90);
+    motion.setDuration(2);
+    CHECK(motion.concentration()==1);
+    CHECK(!motion.advance(1,90,.25f,true) && motion.concentration()==1 && motion.swing(90)==90);
+    CHECK(motion.advance(1,90,.25f,false) && motion.concentration()==.5f);
+    motion.setDuration(4);CHECK(motion.concentration()==.5f);motion.setDuration(2);
+    CHECK(motion.advance(1,90,.25f,false) && motion.concentration()==0 && motion.swing(90)==-90);
+    motion.setDuration(0);
+    CHECK(motion.concentration()==0 && motion.swing(0)==0);
     ScopedJuceInitialiser_GUI init;
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     auto layout=processor->getBusesLayout();
@@ -59,7 +73,7 @@ int main(int argc,char** argv) {
     };
     processor->setRateAndBufferSizeDetails(48000,128);
     processor->prepareToPlay(48000,128);
-    CHECK(processor->getParameters().size()==74);
+    CHECK(processor->getParameters().size()==76);
     for(auto* param:processor->getParameters()){
         auto id=dynamic_cast<RangedAudioParameter*>(param)->paramID;
         CHECK(id=="hoa" || findControl<Component>(*panel,id));
@@ -70,14 +84,17 @@ int main(int argc,char** argv) {
     CHECK(button("long")->isVisible() && std::abs(slider("diffuse")->getValue()-100)<.001);
     CHECK(!slider("earlyDb")->isEnabled() && slider("lateDb")->isEnabled());
     CHECK(slider("directDb")->isEnabled() && slider("directDb")->getValue()==-60);
-    for(auto index:{2,3,32,33,35}){
+    for(auto index:{2,3,31,32,34}){
         auto* p=processor->getParameters()[index];
         CHECK(p->getText(0,16)=="-inf" && p->getValueForText("-inf")==0.f);
         CHECK(p->getValueForText(String::fromUTF8("−∞ dB"))==0.f);
         CHECK(p->getText(p->getValueForText("-59.99"),16)=="-59.99");
     }
     CHECK(!button("directMute")->getToggleState() && !button("directSolo")->isEnabled());
-    CHECK(button("lateSolo")->isEnabled() && button("Monitor")->getButtonText().startsWith("Late only"));
+    auto summary=[&]{return findControl<Label>(*panel,"Sound components");};
+    CHECK(summary() && !summary()->hitTest(2,2));
+    CHECK(!button("Mix") && !button("Monitor") && !button("Clear solos")->isVisible());
+    CHECK(button("lateSolo")->isEnabled() && summary()->getText().startsWith("Late only"));
     CHECK(std::abs(slider("high")->getValue()-.42)<.001);
     if(argc>=2){
         auto defaults=state();
@@ -109,7 +126,7 @@ int main(int argc,char** argv) {
         panel->setSize(800,650);
         auto compactState=state();
         auto previewBounds=preview->getBounds();
-        for(auto id:{"Monitor","Output","Find a control","Presets","Changes"}){
+        for(auto id:{"Output","Find a control","Presets","Changes"}){
             click(id);
             CHECK(backdrop->isVisible() && backdrop->getBounds()==panel->getLocalBounds());
             CHECK(card->isVisible() && backdrop->getLocalBounds().contains(card->getBounds()));
@@ -117,11 +134,11 @@ int main(int argc,char** argv) {
             CHECK(panel->getComponentAt(card->getX()+8,card->getY()+10)==card);
             auto pos=button("A")->getBounds().getCentre();
             CHECK(panel->getComponentAt(pos)==backdrop);
-            if(String(id)=="Monitor"){
+            if(String(id)=="Output"){
                 auto bounds=card->getBounds();
                 auto footer=panelHelp->getBounds();
-                click("help-wet");
-                CHECK(panelHelp->getText().contains("direct sound") && panelHelp->getBounds()==footer);
+                click("help-order");
+                CHECK(panelHelp->getText().contains("decoder") && panelHelp->getBounds()==footer);
                 CHECK(card->getBounds()==bounds && mainHelp->getText()==helpBefore);
                 backdrop->mouseDown(pointerEvent(backdrop,pos.toFloat()));
             }else if(String(id)=="Find a control"){
@@ -131,9 +148,31 @@ int main(int argc,char** argv) {
             }else CHECK(panel->keyPressed(KeyPress(KeyPress::escapeKey)));
             CHECK(!backdrop->isVisible() && mainHelp->getText()==helpBefore && compactState==state());
         }
-        click("Find a control");click("find-wet");
-        CHECK(backdrop->isVisible() && panelHelp->getText().contains("direct sound"));
-        click("Close");
+        click("Find a control");
+        auto* query=findControl<TextEditor>(*panel,"Search");
+        query->setText("mix",false);query->onTextChange();
+        CHECK(button("find-wet")->isVisible() && !button("find-pre")->isVisible());
+        click("find-wet");
+        CHECK(!backdrop->isVisible() && mainHelp->getText().contains("direct sound"));
+        CHECK(state()==compactState && slider("wet")->getParentComponent()==panel.get());
+        click("lateSolo");
+        CHECK(button("Clear solos")->isVisible() && !backdrop->isVisible());
+        snapshot("compactSolo");
+        CHECK(!button("Clear solos")->getBounds().intersects(summary()->getBounds()));
+        click("Clear solos");
+        CHECK(!button("Clear solos")->isVisible() && !button("lateSolo")->getToggleState());
+        CHECK(!backdrop->isVisible() && state()==compactState);
+        for(auto id:{"trim","wet"}){
+            auto* f=slider(id);
+            double before=f->getValue();
+            auto e=pointerEvent(f,{30,12},ModifierKeys::leftButtonModifier);
+            f->mouseDown(e);
+            f->mouseDrag(e.withNewPosition(Point<float>{20,12}));
+            f->mouseUp(e);
+            CHECK(f->getMouseDragSensitivity()>=128 && f->getValue()<before);
+            click("Undo");
+            CHECK(f->getValue()==before);
+        }
         panel.reset();
         panel.reset(processor->createEditor());
         CHECK(panel->getWidth()==800 && panel->getHeight()==650);
@@ -148,6 +187,9 @@ int main(int argc,char** argv) {
     {
         for(auto id:{"trim","wet","directDb","earlyDb","lateDb"}){
             auto* s=slider(id);
+            const bool mix=String(id)=="trim" || String(id)=="wet";
+            CHECK(s->getMaximum()==(mix?24:6));
+            if(mix) CHECK(s->getValueFromText("+24 dB")==24);
             CHECK(std::abs(s->valueToProportionOfLength(0)-.78)<1.e-6);
             for(int i=0;i<=100;++i){
                 auto fraction=i*.01;
@@ -209,7 +251,7 @@ int main(int argc,char** argv) {
     click("Creative");
     CHECK(button("Decay")->getToggleState());
     click("Space");
-    CHECK(slider("yaw")->isVisible() && !slider("azimuth")->isEnabled());
+    CHECK(slider("yaw")->isVisible() && slider("azimuth")->isEnabled());
     click("Acoustic");
     CHECK(button("Decay")->getToggleState());
     click("Creative");
@@ -232,6 +274,19 @@ int main(int argc,char** argv) {
     click("Acoustic");select("roomMode",1);
     CHECK(button("Room")->isEnabled() && slider("directDb")->getValue()==-60);
     panel->setSize(980,780);click("Room");snapshot("dimensions");
+    CHECK(!slider("modes")->isEnabled() && slider("reference")->isEnabled());
+    CHECK(!button("travel")->getToggleState());
+    select("tailModel",1);
+    CHECK(slider("modes")->isEnabled());
+    click("travel");set("reference",.35);set("modes",75);
+    snapshot("physical");
+    panel->setSize(800,650);snapshot("compactPhysical");panel->setSize(980,780);
+    auto physical=state();
+    set("modes",0);click("travel");set("reference",2);
+    recall(physical);
+    CHECK(button("travel")->getToggleState() && std::abs(slider("reference")->getValue()-.35)<.001);
+    CHECK(slider("modes")->getValue()==75);
+    click("travel");set("reference",1);set("modes",50);select("tailModel",0);
     click("Reflections");snapshot("reflections");
     click("Position");set("sx",75);
     snapshot("room");
@@ -273,7 +328,14 @@ int main(int argc,char** argv) {
     results->setViewPosition(0,240);
     click("Close");
     CHECK(mainView->getViewPositionY()==scrolled && button("Materials")->getToggleState());
-    panel->setSize(980,780);click("Presets");snapshot("presets");click("Absorbent");
+    panel->setSize(980,780);click("Presets");snapshot("presets");
+    CHECK(!button("Tools") && !button("Music") && !button("Sound Art") && !button("Film & Dialogue"));
+    CHECK(button("Physical")->getToggleState() && !button("Experimental")->getToggleState());
+    click("Close");CHECK(combo("All surfaces")->isVisible());
+    select("All surfaces",0);CHECK(slider("frontWall")->getValue()==8);
+    select("All surfaces",1);CHECK(slider("floorWall")->getValue()==15 && slider("ceilingWall")->getValue()==45);
+    click("Undo");click("Undo");CHECK(combo("leftMat")->getSelectedItemIndex()==6);
+    select("All surfaces",2);CHECK(combo("All surfaces")->getText()=="All surfaces");
     CHECK(combo("leftMat")->getSelectedItemIndex()==0 && slider("ceilingWall")->getValue()==80);
     click("Undo");CHECK(combo("leftMat")->getSelectedItemIndex()==6);
     click("Decay");select("tailModel",1);
@@ -288,16 +350,42 @@ int main(int argc,char** argv) {
     click("colour");set("upper",4);set("lower",-8);snapshot("tone");
     click("Undo");click("Undo");click("Undo");
     CHECK(!slider("lower")->isEnabled());
-    click("Presets");click("Neutral Test");CHECK(slider("texture")->getValue()==0);
+    click("Presets");click("Surround Hall");click("Close");CHECK(slider("texture")->getValue()==0);
     click("Undo");CHECK(slider("modulation")->getValue()==37);
-    click("Space");set("yaw",90);CHECK(processor->getParameters()[28]->getValue()==.75f);
+    click("Space");set("yaw",90);CHECK(processor->getParameters()[27]->getValue()==.75f);
+    CHECK(slider("bias")->getValue()==0 && slider("azimuth")->isEnabled() && slider("elevation")->isEnabled());
+    set("elevation",90);CHECK(!slider("azimuth")->isEnabled());
+    set("elevation",-90);CHECK(!slider("azimuth")->isEnabled());
+    set("elevation",0);
     set("bias",65);set("azimuth",42);set("height",25);set("spread",12);set("roll",-18);
     CHECK(slider("azimuth")->isEnabled());snapshot("space");
-    click("Reset Space");CHECK(slider("yaw")->getValue()==0);
+    click("Tone");click("colour");set("upper",4);set("lower",-8);click("Space");
+    click("Reset Space");CHECK(slider("yaw")->getValue()==0 && slider("bias")->getValue()==0);
+    CHECK(button("colour")->getToggleState() && slider("upper")->getValue()==4 && slider("lower")->getValue()==-8);
+    click("Undo");CHECK(slider("bias")->getValue()==65);click("Reset Space");
     click("Evolution");CHECK(!slider("focusTone")->isEnabled());
-    set("expansion",.85);set("upperTime",1.45);
-    CHECK(slider("focusTone")->isEnabled());
+    auto* guidance=findControl<Label>(*panel,"Tab guidance");
+    CHECK(guidance && guidance->getText().contains("aim the tail"));
+    CHECK(slider("sway")->isEnabled() && !slider("swayRate")->isEnabled());
+    auto hintBounds=guidance->getBounds();
+    set("sway",90);set("swayRate",.25);
+    CHECK(slider("swayRate")->isEnabled() && guidance->getText().contains("hear Sway"));
+    click("help-expansion");CHECK(findControl<Label>(*panel,"Help")->getText().contains("Sway"));
+    snapshot("swayDiffuse");
+    click("freeze");CHECK(guidance->getText().contains("Freeze pauses"));click("freeze");
+    set("expansion",50);
+    CHECK(slider("expansion")->getMaximum()==100 && slider("expansion")->getTextFromValue(50).contains("%"));
+    CHECK(processor->getParameters()[59]->getName(64)=="Expansion (%)");
+    set("upperTime",1.45);set("startAz",45);
+    CHECK(slider("focusTone")->isEnabled() && guidance->getText().contains("swings"));
+    CHECK(hintBounds==guidance->getBounds());
     snapshot("creative");
+    set("startEl",90);CHECK(guidance->getText().contains("Start elevation"));set("startEl",0);
+    set("bias",90);CHECK(guidance->getText().contains("Spatial Focus"));set("bias",0);
+    auto sound=state();
+    click("Evolution view");snapshot("evolutionDecay");click("Evolution view");
+    CHECK(sound==state());
+    set("sway",0);CHECK(guidance->getText().contains("starts focused"));
     click("Reset Evolution");CHECK(slider("upperTime")->getValue()==1);
     click("Undo");CHECK(std::abs(slider("upperTime")->getValue()-1.45)<.001);
     click("Changes");snapshot("changes");click("Reset Creative");
@@ -315,14 +403,20 @@ int main(int argc,char** argv) {
     recall(saved);
     CHECK(!button("earlySolo")->getToggleState() && !button("lateSolo")->getToggleState());
     CHECK(slider("directDb")->getValue()==-6 && !button("directMute")->getToggleState());
-    click("Mix");click("help-wet");snapshot("mix");click("Close");
+    click("help-wet");snapshot("levels");
     for(int width:{800,980,1300,1440}){
         panel->setSize(width,width==800?650:800);
         auto* mainScroll=slider("rt")->findParentComponentOfClass<Viewport>();
         CHECK(mainScroll && mainScroll->getViewedComponent()->getHeight()<=mainScroll->getViewHeight());
-        for(auto id:{"source","roomMode","directDb","lateDb","freeze","Clear tail","Mix"}){
+        for(auto id:{"source","roomMode","directDb","lateDb","freeze","Clear tail","trim","wet","mute","silence","help-trim","help-wet"}){
             auto* c=findControl<Component>(*panel,id);
-            CHECK(c && c->getWidth()>0 && panel->getLocalBounds().contains(c->getBounds()));
+            CHECK(c && c->isVisible() && c->getParentComponent()==panel.get() && c->getWidth()>0 && panel->getLocalBounds().contains(c->getBounds()));
+        }
+        int edge=0;
+        for(auto id:{"help-trim","trim","mute","help-wet","wet","silence","freeze","Clear tail"}){
+            auto* c=findControl<Component>(*panel,id);
+            CHECK(c->getX()>=edge);
+            edge=c->getRight();
         }
         for(auto id:{"pre","buildup","low","high","diffuse","rt"}){
             auto* dial=slider(id);
@@ -357,7 +451,12 @@ int main(int argc,char** argv) {
         CHECK(checkTab("Space","pitch"));
         if(size.y==650)snapshot("compactSpace");
         CHECK(checkTab("Evolution","focusTone"));
-        if(size.y==650)snapshot("compactEvolution");
+        CHECK(slider("expansion")->getParentComponent()->getX()<slider("sway")->getParentComponent()->getX());
+        CHECK(slider("sway")->getParentComponent()->getX()<slider("upperTime")->getParentComponent()->getX());
+        if(size.y==650){
+            snapshot("compactEvolution");
+            set("sway",90);snapshot("compactSway");set("sway",0);
+        }
         CHECK(checkTab("Decay","pre"));
         CHECK(before==state());
     }
@@ -369,7 +468,11 @@ int main(int argc,char** argv) {
     CHECK(button("Texture")->getToggleState());
     click("Decay");
     auto legacy=ValueTree::fromXml(*AudioProcessor::getXmlFromBinary(original.getData(),int(original.getSize())));
+    for(auto id:{"reference","travel","modes"})
+        legacy.removeChild(legacy.getChildWithProperty("id",id),nullptr);
+    legacy.appendChild(ValueTree("PARAM",{{"id","envelopment"},{"value",100.f}}),nullptr);
     legacy.setProperty("schema",10,nullptr);
+    legacy.getChildWithProperty("id","expansion").setProperty("value",.8f,nullptr);
     legacy.getChildWithProperty("id","roomMode").setProperty("value",2.f,nullptr);
     legacy.removeChild(legacy.getChildWithProperty("id","directMute"),nullptr);
     auto wetNode=legacy.getChildWithProperty("id","directDb");
@@ -378,6 +481,9 @@ int main(int argc,char** argv) {
     MemoryBlock old;
     AudioProcessor::copyXmlToBinary(*legacy.createXml(),old);
     recall(old);
+    CHECK(std::abs(slider("expansion")->getValue()-50)<.01);
+    CHECK(!button("travel")->getToggleState() && slider("modes")->getValue()==50);
+    CHECK(std::abs(slider("reference")->getValue()-1)<.001);
     CHECK(combo("roomMode")->getSelectedItemIndex()==1 && !button("directMute")->getToggleState());
     CHECK(std::abs(slider("directDb")->getValue()+6.02)<.01 && std::abs(slider("wet")->getValue()+18.02)<.01);
     // Check continuity across workspace changes with a real running tail.
@@ -402,10 +508,11 @@ int main(int argc,char** argv) {
         if(k==23) click("Acoustic");
         if(k==26) click("Creative");
         if(k==30) click("Evolution");
+        if(k==31 || k==32) click("Evolution view");
         if(k==35) click("Copy");
         if(k==36) click("B");
-        if(k==40) click("Mix");
-        if(k==42) click("Close");
+        if(k==40) click("help-trim");
+        if(k==42) click("help-wet");
         if(k==46) click("Output");
         if(k==48) click("Close");
         x.clear();y.clear();
@@ -433,7 +540,7 @@ int main(int argc,char** argv) {
     auto base=impulse();
     CHECK(base.getMagnitude(0,1)==0);
     set("directDb",0);
-    CHECK(button("Monitor")->getButtonText().startsWith("Direct + late"));
+    CHECK(summary()->getText().startsWith("Direct + late"));
     auto mixed=impulse();
     {
         auto* meter=findControl<Component>(*panel,"Peak meters");
@@ -483,7 +590,7 @@ int main(int argc,char** argv) {
     click("directSolo");click("lateSolo");
     CHECK(impulse().getMagnitude(0,1)==0);
     click("lateSolo");click("directMute");CHECK(impulse().getMagnitude(0,1)==0);
-    click("directMute");click("Mix");click("silence");click("Close");
+    click("directMute");click("silence");
     click("Creative");click("Decay");set("pre",150);click("Space");set("yaw",90);click("freeze");
     // Direct sound bypasses wet mute, freeze, pre-delay and spatial shaping.
     select("source",1);CHECK(std::abs(impulse().getSample(0,0)-.5f)<1.e-6f);
@@ -503,11 +610,11 @@ int main(int argc,char** argv) {
         }
     }
     click("Output");select("norm",0);select("order",2);click("Close");
-    select("source",0);click("freeze");set("yaw",0);click("Decay");set("pre",0);click("Mix");click("mute");
+    select("source",0);click("freeze");set("yaw",0);click("Decay");set("pre",0);click("mute");
     CHECK(impulse().getMagnitude(0,8192)==0);
-    click("mute");click("silence");click("Close");
+    click("mute");click("silence");
     click("directSolo");set("directDb",-60);
-    CHECK(!button("directSolo")->getToggleState() && button("Monitor")->getButtonText().startsWith("Late only"));
+    CHECK(!button("directSolo")->getToggleState() && summary()->getText().startsWith("Late only"));
     set("lateDb",-6);
     auto quiet=impulse();
     CHECK(std::abs(quiet.getMagnitude(0,8192)/base.getMagnitude(0,8192)-.501187)<.0001);
@@ -525,9 +632,25 @@ int main(int argc,char** argv) {
         CHECK(std::abs(pair.getSample(ch,i)-sum)<1.e-6f);
         CHECK(std::abs(all.getSample(ch,i)-sum-late.getSample(ch,i))<1.e-6f);
     }
-    click("Monitor");click("Mix");click("silence");
+    click("Clear solos");click("silence");snapshot("mutedReverb");
     CHECK(impulse().getMagnitude(1,8191)==0 && impulse().getMagnitude(0,1)>0);
     click("silence");
+    set("wet",0);
+    auto unityMix=impulse();
+    const float boost=Decibels::decibelsToGain(24.f);
+    set("trim",24);
+    auto loudInput=impulse();
+    CHECK(std::abs(loudInput.getSample(0,0)/unityMix.getSample(0,0)-boost)<.001f);
+    set("trim",0);set("wet",24);
+    auto loudReverb=impulse();
+    CHECK(loudReverb.getSample(0,0)==unityMix.getSample(0,0));
+    CHECK(std::abs(loudReverb.getMagnitude(1,8191)/unityMix.getMagnitude(1,8191)-boost)<.001f);
+    set("trim",24);snapshot("mixMax");
+    auto boosted=state();
+    set("trim",0);set("wet",-12);
+    recall(boosted);
+    CHECK(slider("trim")->getValue()==24 && slider("wet")->getValue()==24);
+    set("trim",0);set("wet",-12);
     const auto floorText=String::fromUTF8("−∞ dB");
     auto floor=[&](String id){
         set(id,-60);
@@ -535,15 +658,15 @@ int main(int argc,char** argv) {
         return control->getTextFromValue(control->getValue())==floorText
             && control->getValueFromText(floorText)==-60;
     };
-    CHECK(floor("trim") && button("Input")->getButtonText().contains(floorText));
+    CHECK(floor("trim"));
     CHECK(impulse().getMagnitude(0,8192)==0);
     set("trim",-59.99);CHECK(impulse().getMagnitude(0,8192)>0);
     set("trim",0);
-    CHECK(floor("wet") && button("Reverb")->getButtonText().contains(floorText));
+    CHECK(floor("wet"));
     auto onlyDirect=impulse();
     CHECK(onlyDirect.getSample(0,0)==direct.getSample(0,0) && onlyDirect.getMagnitude(1,8191)==0);
-    CHECK(button("Monitor")->getButtonText().startsWith("Direct only"));
-    set("wet",-12);click("Close");
+    CHECK(summary()->getText().startsWith("Direct only"));
+    set("wet",-12);
     CHECK(floor("directDb"));
     click("earlySolo");
     CHECK(floor("earlyDb") && !button("earlySolo")->isEnabled() && !button("earlySolo")->getToggleState());
@@ -552,13 +675,88 @@ int main(int argc,char** argv) {
         CHECK(onlyLate.getSample(c,i)==late.getSample(c,i));
     click("lateSolo");
     CHECK(floor("lateDb") && !button("lateSolo")->isEnabled() && !button("lateSolo")->getToggleState());
-    CHECK(impulse().getMagnitude(0,8192)==0 && button("Monitor")->getButtonText().startsWith("All silent"));
-    click("Mix");CHECK(floor("trim") && floor("wet"));snapshot("gainFloors");click("Close");
+    CHECK(impulse().getMagnitude(0,8192)==0 && summary()->getText().startsWith("All silent"));
+    CHECK(floor("trim") && floor("wet"));snapshot("gainFloors");
     click("Find a control");
     for(auto id:{"trim","wet","directDb","earlyDb","lateDb"})
         CHECK(button("find-"+String(id))->getButtonText().contains(floorText));
     click("Close");
     click("Creative");click("Tone");click("colour");set("upper",-12);
     CHECK(slider("upper")->getTextFromValue(slider("upper")->getValue())=="-12 dB");
+    recall(original);
+    panel->setSize(800,650);
+    set("trim",-4);set("wet",-8);select("source",1);
+    click("Output");select("order",3);select("norm",1);click("Close");
+    set("directDb",-9);click("directSolo");click("freeze");
+    click("Creative");click("Space");set("bias",65);
+    auto beforeSound=state();
+    click("Presets");click("Living Room");
+    CHECK(button("Living Room")->getToggleState() && !button("freeze")->getToggleState());
+    CHECK(!button("directSolo")->getToggleState() && slider("directDb")->getValue()==-60);
+    CHECK(slider("bias")->getValue()==0 && combo("tailModel")->getSelectedItemIndex()==1);
+    CHECK(combo("source")->getSelectedItemIndex()==1 && slider("trim")->getValue()==-4 && slider("wet")->getValue()==-8);
+    CHECK(combo("order")->getSelectedItemIndex()==3 && combo("norm")->getSelectedItemIndex()==1);
+    click("Preset undo");CHECK(beforeSound==state() && button("directSolo")->getToggleState());
+    auto* list=button("Distant Voices")->findParentComponentOfClass<Viewport>();
+    CHECK(list && list->getViewedComponent()->getHeight()>list->getHeight());
+    click("Distant Voices");
+    CHECK(panel->keyPressed(KeyPress(KeyPress::downKey)) && button("Drum Ambience")->getToggleState());
+    CHECK(list->getViewArea().contains(button("Drum Ambience")->getBounds()));
+    click("Piano Hall");click("Close");click("Presets");
+    CHECK(list->getViewArea().contains(button("Piano Hall")->getBounds()));
+    select("Preset model",2);CHECK(!button("Vocal Plate")->isVisible() && button("Living Room")->isVisible());
+    select("Preset model",1);CHECK(!button("Living Room")->isVisible() && button("Vocal Plate")->isVisible());
+    CHECK(list->getViewPositionY()==0);
+    select("Preset model",0);click("Vocal Plate");snapshot("presetPhysical");
+    CHECK(panel->keyPressed(KeyPress(KeyPress::downKey)) && button("Wood Chamber")->getToggleState());
+    click("Close");click("Copy");click("B");click("Presets");click("Experimental");click("Moving Corridor");
+    CHECK(list->getViewPositionY()==0 && !button("Living Room")->isVisible());snapshot("presetExperimental");click("Close");
+    CHECK(button("Presets")->getButtonText()=="Moving Corridor");snapshot("presetActive");click("A");
+    CHECK(combo("tailModel")->getSelectedItemIndex()==1 && slider("sway")->getValue()==0);
+    click("B");CHECK(combo("tailModel")->getSelectedItemIndex()==0 && slider("sway")->getValue()==110);
+    for(int input:{2,3}){
+        select("source",input);click("Presets");click("Experimental");select("Preset model",2);
+        CHECK(!button("Moving Corridor")->isEnabled() && !button("Side to Side")->isVisible());
+        select("Preset model",1);CHECK(!button("Moving Corridor")->isVisible());
+        click("Side to Side");CHECK(combo("source")->getSelectedItemIndex()==input);
+        select("Preset model",0);CHECK(!button("Moving Corridor")->getToggleState());
+        snapshot("presetSpatial");click("Close");
+    }
+    click("mute");click("silence");click("Presets");
+    const auto beforeFull=state();
+    select("Preset recall",1);
+    click("Inverted Tower");snapshot("presetFull");
+    CHECK(combo("source")->getSelectedItemIndex()==0 && combo("roomMode")->getSelectedItemIndex()==1);
+    CHECK(combo("order")->getSelectedItemIndex()==2 && combo("norm")->getSelectedItemIndex()==0);
+    CHECK(slider("trim")->getValue()==0 && slider("wet")->getValue()==-12);
+    CHECK(!button("mute")->getToggleState() && !button("silence")->getToggleState());
+    click("Preset undo");CHECK(beforeFull==state());
+    click("Close");click("Presets");CHECK(combo("Preset recall")->getSelectedItemIndex()==0);
+    recall(original);
+    click("Presets");
+    static_assert(std::size(ui::presetCategories)==2 && std::size(ui::physicalSounds)==24 && std::size(ui::experimentalSounds)==12);
+    for(auto& group:ui::presetCategories) for(auto& sound:group.sounds){
+        if(&sound==group.sounds.data()) click(group.name);
+        click(sound.name);
+        CHECK(button(sound.name)->getToggleState());
+        CHECK(combo("roomMode")->getSelectedItemIndex()==int(sound.hasRoom()));
+        CHECK(combo("tailModel")->getSelectedItemIndex()==int(sound.physical()));
+        if(!sound.physical()) CHECK(std::abs(slider("rt")->getValue()*(button("long")->getToggleState()?4:1)-sound.seconds)<.01);
+        processor->reset();
+        double energy=0;
+        for(int block=0;block<375;++block){
+            x.clear();
+            if(block==0) x.setSample(0,0,1.f);
+            processor->processBlock(x,midi);
+            if(block==0) CHECK(x.getMagnitude(0,1)==0);
+            for(int ch=0;ch<16;ch++){
+                float rms=x.getRMSLevel(ch,0,128);
+                energy+=128.*rms*rms;
+            }
+        }
+        if(argc>1) std::cout<<sound.name<<"  "<<sound.time()<<" s  "<<10*std::log10(energy)<<" dB"<<std::endl;
+        CHECK(std::isfinite(energy) && energy>1.e-8);
+    }
+    click("Close");
     std::cout<<"Workspace navigation, automation, component isolation, recall and continuity passed\n";
 }

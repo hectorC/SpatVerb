@@ -97,9 +97,9 @@ local function run()
   -- Constant 64-line bank for order comparisons.
   set(16,1)
   audio("mono")
-  set(31,1) set(34,0) set(44,.77) set(45,.62) set(66,1)
+  set(30,1) set(33,0) set(43,.77) set(44,.62) set(65,1)
   for _,n in ipairs({1,3,5}) do listen(n,"room"..n) end
-  set(31,0) set(66,0)
+  set(30,0) set(65,0)
   audio("orbit")
   set(9,1) set(10,.9)
   for _,n in ipairs({2,3,4}) do listen(n,"orbit"..n) end

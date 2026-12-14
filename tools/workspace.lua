@@ -18,12 +18,12 @@ local function run()
   assert(r.InsertMedia(root.."/tone.wav",0)>0)
   local fx=r.TrackFX_AddByName(track,"VST3: SpatVerb",false,-1)
   assert(fx>=0,"Missing VST3")
-  local _,name=r.TrackFX_GetParamName(track,fx,32)
+  local _,name=r.TrackFX_GetParamName(track,fx,31)
   assert(name:find("Direct sound gain"),"Expected direct gain parameter, got "..name)
   local function set(i,v) assert(r.TrackFX_SetParamNormalized(track,fx,i,v)) end
-  assert(r.TrackFX_GetParamNormalized(track,fx,32)==0 and r.TrackFX_GetParamNormalized(track,fx,73)==0,
+  assert(r.TrackFX_GetParamNormalized(track,fx,31)==0 and r.TrackFX_GetParamNormalized(track,fx,72)==0,
       "Direct fader should start at silence with mute off")
-  set(34,1) set(36,1) -- Mute both reverb components
+  set(33,1) set(35,1) -- Mute both reverb components
   local function automate(i,points)
     local env=assert(r.GetFXEnvelope(track,fx,i,true))
     for _,point in ipairs(points) do
@@ -32,10 +32,10 @@ local function run()
     r.Envelope_SortPoints(env)
   end
   local unity=(60/66)^(math.log(.5)/math.log(48/66))
-  automate(32,{{0,unity},{0.5,0.5},{1,unity}})
-  automate(73,{{0,0},{1.5,1}})
+  automate(31,{{0,unity},{0.5,0.5},{1,unity}})
+  automate(72,{{0,0},{1.5,1}})
   r.Main_SaveProjectEx(0,root.."/automation.rpp",8)
-  set(31,1)
+  set(30,1)
   r.GetSetProjectInfo_String(0,"RENDER_PATTERN","roomAutomation",true)
   r.Main_SaveProjectEx(0,root.."/roomAutomation.rpp",8)
   log:write("done\n")

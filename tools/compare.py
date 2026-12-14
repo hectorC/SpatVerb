@@ -28,13 +28,13 @@ for name,k,pre in fixtures+[("onset",16,0),("evolution",16,0)]+[(n,16,0) for n i
     (read("ids"+str(k)) if hoa else read("pulse")).astype("f").tofile(lab/"ref.in")
     args=[] if name=="legacy" else ["32",".85","1.1",".65",".15",".15",str(int(hoa)),".35"]
     if not name.startswith("legacy"): args[1:4]=["1","1.1",".42"]
-    if name=="evolution": args+=["--evolve","2",".25",".8","90","0","-100","60",".1"]
+    if name=="evolution": args+=["--evolve","2",".25","50","90","0","-100","60",".1"]
     if name=="onset": args+=["--onset","130",".5",".5"]
-    if name in ("spatial","legacy3"): args+="80 80 90 30 25 -20 1 3 -9 45 30 -60".split()
+    if name in ("spatial","legacy3"): args+="80 90 30 25 -20 1 3 -9 45 30 -60".split()
     if name in rooms:
         room=[1,100,-12,0,0,0,0,2,25,12,9,5,67,50,32,50,50,32,25,25,25,25,15,45]
         for idx,val in rooms[name].items(): room[idx]=val
-        args+="100 0 0 0 0 0 0 0 0 0 0 0".split()+list(map(str,room))
+        args+=["0"]*11+list(map(str,room))
     if name=="acoustics": args+="--materials 1 4 2 6 6 3 4".split()
     subprocess.run(["build/win/Release/probe.exe",lab/"ref.in",lab/"ref.out","48000","1.8",str(pre),"-12",str(k),"127",*args],check=True)
     ref=np.fromfile(lab/"ref.out","f").reshape(-1,k)[:len(y)]

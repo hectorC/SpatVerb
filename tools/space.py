@@ -42,12 +42,12 @@ def measure(y,k):
                 horizontal=polar([np.cos(t),np.sin(t),zero]),
                 vertical=polar([np.cos(t),zero,np.sin(t)]))
 
-neutral=[100,0,0,0,0,0,0,0,0,0,0,0]
-cases={"neutral":[],"frontal":[0],"left":[100,100,90],"right":[100,100,-90],
-       "upper":[100,0,0,0,100],"lower":[100,0,0,0,-100],
-       "horizon":[100,0,0,0,0,-100],"poles":[100,0,0,0,0,100],
-       "rotate":[100,100,90,0,0,0,0,0,0,180],
-       "brightTop":[100,0,0,0,0,0,1,6,-12],"brightBase":[100,0,0,0,0,0,1,-12,6]}
+neutral=[0]*11
+cases={"neutral":[],"frontal":[100],"left":[100,90],"right":[100,-90],
+       "upper":[0,0,0,100],"lower":[0,0,0,-100],
+       "horizon":[0,0,0,0,-100],"poles":[0,0,0,0,100],
+       "rotate":[100,90,0,0,0,0,0,0,180],
+       "brightTop":[0,0,0,0,0,1,6,-12],"brightBase":[0,0,0,0,0,1,-12,6]}
 with tempfile.TemporaryDirectory(dir="build") as folder:
     src=Path(folder)/"source.bin"
     dst=Path(folder)/"wet.bin"
@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory(dir="build") as folder:
             assert np.array_equal(reference,render(x,k,[],engine=sys.argv[1]))
             assert np.array_equal(render(orbit,k,neutral),render(orbit,k,[],engine=sys.argv[1]))
             print("Exact previous-build impulse and orbit match",k)
-        all_on=[80,80,90,30,25,-20,1,3,-9,45,30,-60]
+        all_on=[80,90,30,25,-20,1,3,-9,45,30,-60]
         y=render(orbit,k,all_on)
         assert np.array_equal(y,render(orbit,k,all_on,block=2048))
         data[str(k)]=group

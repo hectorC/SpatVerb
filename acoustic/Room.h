@@ -1,6 +1,6 @@
 #pragma once
 #include "spatial/Field.h"
-#include "acoustic/Materials.h"
+#include "acoustic/RoomResponse.h"
 #include <vector>
 
 namespace sv {
@@ -12,6 +12,8 @@ struct RoomSettings {
     // Independent trim is used by the plugin. Keep the old wet fraction for reference renders.
     bool independent=false,muteDirect=true;
     float directDb=0;
+    bool travel=false;
+    float modes=50;
     float directGain() const {
         return independent && !muteDirect?faderGain(directDb):0.f;
     }
@@ -44,7 +46,7 @@ struct ImageSet {
         double reference=distance(delta);
         directMetres=reference;
         direct=bearing(delta);
-        for(float& v:direct) v/=float(std::max(1.,reference));
+        for(float& v:direct) v*=g.attenuation(reference);
         count=0;
         int limit=std::clamp(g.order,1,3);
         // Integer tile indices count wall hits. The physical tile is excluded.
@@ -73,7 +75,7 @@ struct ImageSet {
             path.delay=int(samples);
             path.fraction=float(samples-path.delay);
             path.direction=bearing(delta);
-            path.pressure=float(std::sqrt(energy)/std::max(1.,d));
+            path.pressure=float(std::sqrt(energy)*g.attenuation(d));
             // The high band receives extra loss per bounce and per metre.
             path.bass=float(std::sqrt(low/energy));
             path.high=float(std::sqrt(high/energy)*std::pow(1.-std::clamp(g.damping*.01,0.,1.),bounces)*std::exp(-.003*d));
@@ -92,6 +94,8 @@ class Room {
     std::array<Ramp,3> sendGain;
     int index=0,age=0,current=0,next=1,queued=2,fade=0,duration=1;
     bool pending=false,fresh=true,insert=false,enabled=false;
+    TravelTime travel;
+    AxialModes modes;
     Ramp early,late,memory,mix,directLevel;
     struct Tap {int offset;float gain;};
     std::array<Tap,128> taps{};
@@ -122,6 +126,7 @@ class Room {
     }
 public:
     void prepare(double fs) {
+        travel.prepare(fs);modes.prepare(fs);
         rate=fs;duration=std::max(1,int(.03*fs));
         // Third-order images span at most sqrt(4^2+1^2+1^2) * 100 metres.
         buffer.resize(int(fs*1.25)+4);
@@ -140,13 +145,18 @@ public:
         clear();
     }
     void clear() {
+        travel.clear();modes.clear();
         index=age=fade=0;pending=false;filtered=bass=sendLo=sendHi=0;fresh=true;enabled=insert=false;
     }
     void configure(RoomSettings p,bool hoa) {
         bool on=p.mode!=0 && !hoa;
         insert=!p.independent && on && p.mode==2;
         bool linked=on && p.linked;
-        if(on && (!enabled || !(p.geometry==previous))) estimate=RoomEstimate(p.geometry);
+        bool changed=on && (!enabled || !(p.geometry==previous));
+        if(changed) estimate=RoomEstimate(p.geometry);
+        if(on) travel.configure(p.travel?estimate.travelMs:0,fresh || !enabled);
+        else if(enabled) travel.clear();
+        modes.configure(p.geometry,linked && !estimate.silent?p.modes:0.f,fresh,changed);
         int n=fresh?0:int(rate*.02);
         for(int i=0;i<3;i++) sendGain[i].set(linked?estimate.send[i]:1.f,n);
         if(linked && estimate.silent) {p.muteLate=true;p.memory=0;}
@@ -169,7 +179,9 @@ public:
         enabled=on;fresh=false;
     }
     const RoomEstimate& model() const {return estimate;}
+    TravelTime::Sample propagate(TravelTime::Sample x) {return travel.tick(x);}
     float lateInput(float x) {
+        x=modes.tick(x);
         sendLo+=bassPole*(x-sendLo);
         sendHi+=pole*(x-sendHi);
         float lo=sendGain[0].next(),mid=sendGain[1].next(),hi=sendGain[2].next();

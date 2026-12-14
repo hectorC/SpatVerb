@@ -12,7 +12,7 @@ materials={name:list(map(number,v.split(','))) if v else [] for name,v in re.fin
 assert len(materials)==8
 host={}
 for call in re.findall(r'^\s*(number\(.*?\);|list\.add\(.*?\);)',src,re.S|re.M):
-    if 'ParameterID{id,1}' in call: continue
+    if 'ParameterID{id,' in call: continue
     if call.startswith('number'):
         i,name,lo,hi,d,centre=call[7:-2].replace('"','').split(',')
         host[i]=dict(old=name,min=number(lo),max=number(hi),d=number(d),centre=number(centre))
@@ -28,16 +28,16 @@ for call in re.findall(r'^\s*(number\(.*?\);|list\.add\(.*?\);)',src,re.S|re.M):
             choices,d=re.search(r'StringArray{([^}]*)},(\d+)',call).groups()
             host[i]=dict(old=name,options=re.findall(r'"([^"]+)"',choices),d=int(d))
     if 'withAutomatable(false)' in call: host[i]['fixed']=True
-assert len(host)==74 and list(host)[66]=='tailModel'
+assert len(host)==76 and list(host)[65]=='tailModel'
 assert {i for i,p in host.items() if p.get('fixed')}=={'size','roomMode'}
 
 # Availability rules drive both the wireframe and the inventory.
 rules=dict(always='Always',mono='Channel 1 or mono sum',spatial='Stereo pair or Ambisonic',
-    room='Room Simulation with mono input',
+    room='Room Simulation with mono input',physical='Room Simulation with Physical decay',
     manual='Manual decay, including when Room is bypassed',custom='Active room and Custom on this face',
-    early='Active room with early reflections on',bias='Focus amount above zero',
+    early='Active room with early reflections on',horizontal='Elevation between −90° and +90°, excluding the endpoints',
     motion='Diffusion motion above zero',colour='Vertical tone on',
-    expansion='Expansion time above zero',sway='Sway angle above zero')
+    expansion='Expansion above zero',sway='Sway angle above zero')
 def group(where,rows):
     for row in rows.strip().splitlines():
         i,label,rule,helptext=row.split('|')
@@ -53,7 +53,7 @@ norm|Normalization|always|Match SN3D or N3D to the Ambisonic input and decoder. 
 size|Preferred network|always|Higher settings can make the tail denser and use more CPU. Changing this setting fades out the current tail.
 memory|Input direction in onset|spatial|Raise this to preserve more of the original direction as the reverb begins. High settings can produce a distinct echo.
 """)
-group('Mix',"""
+group('Bottom toolbar',"""
 trim|Input gain|always|Adjust the level going into SpatVerb. This affects the direct sound, early reflections and reverb tail together.
 wet|Reverb gain|always|Adjust the early reflections and reverb tail together. The direct sound stays at the same level.
 mute|Mute input|always|Mute the incoming sound, including the direct signal. Use this to hear the existing tail decay on its own.
@@ -68,7 +68,7 @@ lateDb|Late reverb gain|always|Adjust the level of the reverb tail. In Room Simu
 lateMute|Mute late reverb|always|Mute the tail while it continues to decay. Unmute to hear what remains.
 """)
 group('Decay',"""
-tailModel|Decay source|room|Physical uses room size and materials to set decay, pre-delay and buildup. Manual restores your own settings.
+tailModel|Decay source|room|Physical uses room size and materials to shape the tail. Manual restores your decay and timing controls. Materials still affect early reflections in both settings.
 rt|Decay time|manual|Set the time it takes the midrange of the tail to drop by 60 dB. Longer times let sounds overlap more.
 long|Multiply time ×4|manual|Make the reverb last four times as long, up to 80 seconds. A 5 s decay becomes 20 s.
 pre|Pre-delay|manual|Delay the tail to separate it from the original sound. At 0 ms, the tail typically starts about 19 ms after the input.
@@ -77,6 +77,11 @@ low|Bass decay|manual|Set bass decay relative to the midrange. Values below 1× 
 high|Treble decay|manual|Set how long the treble lasts relative to the midrange. Lower values make the tail darken more quickly.
 diffuse|Diffusion|always|Control the density at the start of the tail. Increase diffusion for a smoother sound with fewer distinct echoes.
 freeze|Freeze tail|always|Sustain the current tail and keep new sounds out of it. Release Freeze to let the tail fade again.
+""")
+group('Acoustic / Room',"""
+reference|Reference distance|room|Set the distance where the direct sound and each reflection start to lose level. Beyond this point, doubling the path length reduces its level by 6 dB.
+travel|Sound travel time|room|Delay the whole room by about 2.9 ms per metre between source and listener. Leave off to keep the direct sound in sync with the original.
+modes|Bass resonances|physical|Emphasize low notes that resonate between opposite surfaces. Room size sets the pitches. Moving the source or listener changes their strength. Set to 0% to turn off.
 """)
 group('Acoustic / Reflections',"""
 bounces|Reflection depth|early|Choose how many times sound can bounce on its way to the listener. More bounces give a denser pattern of reflections.
@@ -107,41 +112,40 @@ upper|Treble above|colour|Boost or cut the treble in the reverb above the listen
 lower|Treble below|colour|Boost or cut the treble in the reverb below the listener. Raise it to make reflections from below sound brighter.
 """)
 group('Creative / Space',"""
-envelopment|Envelopment|always|Lower this to emphasize reverb in front of the listener. At 100% the reverb can surround the listener evenly.
-bias|Focus amount|always|Raise this to hear more reverb from one direction. Use azimuth and elevation to aim it.
-azimuth|Focus azimuth|bias|Aim the reverb around the listener. 0° is in front, +90° is left and −90° is right.
-elevation|Focus elevation|bias|Aim the reverb above or below the listener. From ear level at 0°, positive angles point up and negative angles point down.
-height|Below ↔ above|always|Shift the balance of the reverb vertically. Positive values favour sound from above and negative values favour sound from below.
-spread|Horizon ↔ poles|always|Negative values emphasize reverb at ear level. Positive values emphasize sound from overhead and directly below.
-yaw|Rotate left / right|always|Turn the reflections and tail around the listener. Positive angles turn the sound to the left, negative angles to the right.
-pitch|Tilt up / down|always|Tilt the reflections and tail up or down. Positive angles raise the sound in front of the listener and lower it behind.
+bias|Spatial Focus|always|Concentrate the reverb in the direction set by Azimuth and Elevation. At 0% the field keeps its natural spread. At 100% most of the reverb comes from one direction.
+azimuth|Azimuth|horizontal|Aim Spatial Focus before rotation. 0° is in front, +90° is left and −90° is right. At 0% focus you can set the direction without changing the sound.
+elevation|Elevation|always|Aim Spatial Focus above or below ear level. At +90° the focus is overhead and at −90° it is directly below. Azimuth has no effect at either extreme.
+height|Below ↔ above|always|Shift the balance of the surrounding reverb vertically. Positive values favour sound from above and negative values favour sound from below.
+spread|Horizon ↔ poles|always|Shape the surrounding reverb. Negative values favour ear level, positive values favour both overhead and directly below.
+yaw|Rotation|always|Turn the reflections and tail around the listener. Positive angles turn the sound to the left, negative angles to the right.
+pitch|Tilt|always|Tilt the reflections and tail up or down. Positive angles raise the sound in front of the listener and lower it behind.
 roll|Roll|always|Tilt the reflections and tail from side to side. Positive angles raise the left side and lower the right.
 """)
 group('Creative / Evolution',"""
 upperTime|Decay above|always|Adjust how long the tail lasts above the listener. At 2× it lasts twice as long as the main decay setting.
 lowerTime|Decay below|always|Adjust how long the tail lasts below the listener. At 0.5× it fades in half the main decay time.
-expansion|Expansion time|always|Set how long the tail stays focused in one direction before spreading around the listener. At 0 s the effect is off.
+expansion|Expansion|always|Set how long each sound takes to spread as a percentage of the longer decay above or below. At 0% there is no initial focus. Try 75% to hear Sway.
 startAz|Start azimuth|expansion|Set the direction of the tail before it spreads or rotates. 0° is in front, +90° is left and −90° is right.
 startEl|Start elevation|expansion|Aim the start of the tail before it spreads. Positive angles place it above the listener and negative angles below.
 focusTone|Focus bass ↔ treble|expansion|Choose which frequencies sound most focused as the tail begins. Negative values favour bass and positive values favour treble.
-sway|Sway angle|always|Set how far the tail swings left and right. At 0° the movement stops.
-swayRate|Sway rate|sway|Set the speed of the side-to-side movement. At 0.1 Hz a full cycle takes 10 seconds.
+sway|Sway angle|always|Swing the tail left and right by up to this angle. Sway can be subtle on diffuse reverb. Raise Expansion to make it clearer.
+swayRate|Sway rate|sway|Set the speed of the swing. At 0.1 Hz a full cycle takes 10 seconds. Freeze pauses the movement.
 """)
 def fmt(x): return f'{x:g}'
 def desc(p):
     if 'options' in p: return ' / '.join(p['options']),p['options'][p['d']]
     if 'toggle' in p: return 'Off / On',('Off','On')[p['d']]
     return fmt(p['min'])+' to '+fmt(p['max'])+' '+p['unit'],fmt(p['d'])+' '+p['unit']
-md=['# SpatVerb 0.10 · Parameter inventory','',
+md=['# SpatVerb 0.13 · Parameter inventory','',
     '[Open the interactive wireframe](index.html) · [Read the design decisions](README.md)','',
-    'These are the 74 controls in the v0.10 host layout, in host order. The editor labels are shared by the VST3 and the prototype. The two input rows share one selector. Ranges and defaults in the host table describe v0.10. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the editor. Muting and Freeze can also suspend audible changes.','']
+    'These are the 76 controls in the v0.13 host layout, in host order. The two input rows share one selector. Reverb model and Preferred network correspond to non-automatable choices. Availability describes the editor. Muting and Freeze can also suspend audible changes.','']
 for n,(i,p) in enumerate(host.items()):
     assert 'label' in p,i
     if 'min' in p:
         unit=re.search(r'\(([^)]+)\)$',p['old'])
         p['unit']=unit[1].replace('deg','°') if unit else '×'
-    if n in (0,19,31,40,55,66,67):
-        md+=['## '+{0:'Input, output and network',19:'Wet field',31:'Room and balance',40:'Geometry and absorption',55:'Texture and evolution',66:'Decay source',67:'Materials'}[n],'',
+    if n in (0,19,30,39,54,65,66,73):
+        md+=['## '+{0:'Input, output and network',19:'Wet field',30:'Room and balance',39:'Geometry and absorption',54:'Texture and evolution',65:'Decay source',66:'Materials',73:'Room response'}[n],'',
             '| Host ID | Host label | Editor label | Location | Range or choices | Default | Available when | Purpose |',
             '|---|---|---|---|---|---|---|---|']
     limits,d=desc(p)
@@ -150,7 +154,7 @@ for n,(i,p) in enumerate(host.items()):
         limits=f"−60 to +{fmt(p['max'])} dB (minimum is silence)"
         if p['d']==p['min']: d='−∞ dB'
     md+=['| '+' | '.join([f'\x60{i}\x60',p['old'],p['label'],p['where'],limits,d,p['when'],p['help']])+' |']
-    if n+1 in (19,31,40,55,66,67):md+=['']
+    if n+1 in (19,30,39,54,65,66,73):md+=['']
 prototype={i:p.copy() for i,p in host.items()}
 prototype['roomMode'].update(where='Signal path')
 md+=['','## Monitoring controls','',
@@ -179,5 +183,8 @@ for i,p in prototype.items():
     native.append('    {'+', '.join(json.dumps(v,ensure_ascii=False) for v in values)+'},')
 output('../../plugin/ParameterInfo.h','\n'.join(native+['};','']))
 output('inventory.md','\n'.join(md)+'\n')
+# The archived wireframe predates the native room controls.
+for key in ('reference','travel','modes'): del prototype[key]
+for key in ('trim','wet','mute','silence'): prototype[key]['where']='Mix'
 output('parameters.js','// Generated by tools/ux_inventory.py from the v0.10 layout.\nconst params = {\n'+',\n'.join('  '+json.dumps(i)+': '+json.dumps(p,ensure_ascii=False) for i,p in prototype.items())+'\n};\nconst materials = '+json.dumps(materials)+';\n')
-print(f'Verified {len(host)} host IDs, {len(materials)} profiles and {len(prototype)} design controls')
+print(f'Verified {len(host)} host IDs, {len(materials)} profiles and {len(prototype)} wireframe controls')

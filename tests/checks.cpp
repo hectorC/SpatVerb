@@ -9,6 +9,7 @@ using namespace sv;
 #include "space.h"
 #include "room.h"
 #include "materials.h"
+#include "physical.h"
 #include "onset.h"
 #include "evolve.h"
 void balancedTest() {
@@ -103,6 +104,7 @@ int main(int argc,char** argv){
     testOnset();
     evolutionTest();
     materialsTest();
+    physicalRoomTest();
     testSpace();
     testRoom();
     for(int n:{16,32,64}) for(int k:{4,9,16,25,36}) {

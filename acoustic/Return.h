@@ -22,7 +22,10 @@ public:
     using Send=std::array<float,1+maxChannels>;
 private:
     std::vector<Send> buffer;
-    Balanced balanced;
+    Balanced<1+maxChannels> balanced;
+    Balanced<1> compact;
+    Ramp compactMix;
+    float correlation=0;
     double kernelRate=0;
     int pos=0,age=0;
     const Send& read(int lag) const {
@@ -34,13 +37,20 @@ private:
 public:
     void prepare(double fs) {
         if(fs!=kernelRate) {
-            balanced.prepare(balancedKernel(fs,pattern));
+            auto full=balancedKernel(fs,pattern);
+            auto shortIR=balancedKernel(fs*.24,pattern);
+            balanced.prepare(full);
+            compact.prepare(shortIR);
+            correlation=std::inner_product(shortIR.begin(),shortIR.end(),full.begin(),0.f);
             kernelRate=fs;
         }
         buffer.resize(int(fs*.7)+2);
         clear();
     }
-    void clear(){pos=0;age=0;balanced.clear();}
+    void clear(){pos=0;age=0;balanced.clear();compact.clear();compactMix={};}
+    void scale(float factor,bool fresh) {
+        compactMix.set(std::clamp((1-factor)/.76f,0.f,1.f),fresh?0:int(kernelRate*.045));
+    }
     void put(const Send& x) {
         if(++pos==int(buffer.size())) pos=0;
         if(age<int(buffer.size())) ++age;
@@ -52,11 +62,23 @@ public:
             const auto& alt=read(pending);
             for(int j=0;j<n;j++) y[j]+=(alt[j]-y[j])*fade;
         }
+        bool wasCompact=compactMix.value>0;
+        float k=compactMix.next();
+        if(wasCompact && k==0) compact.clear();
         float dry=1-amount;
         float g=1/std::sqrt(dry*dry+amount*amount+2*dry*amount*balanced.first());
         for(int j=0;j<n;j++) {
             float wet=balanced.tick(j,y[j]);
-            y[j]=(dry*y[j]+amount*wet)*g;
+            if(j==0 && k>0) {
+                // Only mono Physical rooms use the shorter kernel. Normalise
+                // both the kernel blend and the user diffusion control.
+                float shortWet=compact.tick(0,y[0]);
+                float h=1/std::sqrt(1-2*k*(1-k)*(1-correlation));
+                wet=h*(wet*(1-k)+shortWet*k);
+                float first=h*((1-k)*balanced.first()+k*compact.first());
+                float norm=1/std::sqrt(dry*dry+amount*amount+2*dry*amount*first);
+                y[j]=(dry*y[j]+amount*wet)*norm;
+            }else y[j]=(dry*y[j]+amount*wet)*g;
         }
         return y;
     }
@@ -120,7 +142,9 @@ public:
             p.high=model.seconds[2]/p.rt;
             p.preMs=model.preMs;
             p.buildupMs=model.buildupMs;
+            p.timeScale=model.scale;
         }
+        diffuser.scale(p.timeScale,fresh);
         float inputGain=p.mute?0.f:faderGain(p.inputDb);
         dryInput.set(inputGain,fresh?0:int(fs*.015));
         // Match the positioned path's fade when switching reverb models.
@@ -158,7 +182,11 @@ public:
         float in=input.next(), blend=spatial.next(),gate=injection.next();
         Diffuser::Send src{};
         x=safe(x);
-        src[0]=x*in*(1-blend);
+        float dry=dryInput.next();
+        // Capture input mute and gain at emission. Freeze stops the wet
+        // excitation independently, while direct sound keeps playing.
+        auto arrived=room.propagate({x*dry,x*in*(1-blend)});
+        src[0]=arrived.wet;
         for(int j=0;j<maxChannels;j++) src[1+j]=safe(channels[j])*in*blend*encode[j].next();
         auto late=src;
         late[0]=room.lateInput(src[0]);
@@ -192,8 +220,7 @@ public:
         }
         for(int i=0;i<maxChannels;++i) y[i]+=early[i]*mem;
         float mix=1;
-        float dry=dryInput.next();
-        auto direct=room.process(y,src[0],x*dry,mix);
+        auto direct=room.process(y,src[0],arrived.direct,mix);
         float mono=x*dry*fieldMono.next(),spatialGain=dry*fieldSpatial.next();
         shape.process(y);
         float w=wet.next()*mix*wetGate.next();

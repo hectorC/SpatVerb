@@ -8,7 +8,11 @@
 
 namespace sv {
 struct Evolution {
-    float upper=1,lower=1,expansion=0,azimuth=0,elevation=0,focusTone=0,sway=0,rate=.08f;
+    float upper=1,lower=1,expansionPercent=0,azimuth=0,elevation=0,focusTone=0,sway=0,rate=.08f;
+    float expansionSeconds(float mid) const {
+        const float longest=std::clamp(mid*std::max(upper,lower),.15f,80.f);
+        return longest*(expansionPercent*.01f);
+    }
 };
 struct Settings {
     float rt=1.8f, preMs=0, inputDb=0, wetDb=-12;
@@ -23,22 +27,32 @@ struct Settings {
     bool muteWet=false;
     float buildupMs=0,texture=0,modulation=0;
     Evolution evolution{};
+    float timeScale=1;
 };
 
 struct Delay {
     std::vector<float> data;
     int pos=0;
     void init(int n) { data.assign(n,0); pos=0; }
+    float tap(int delay,int age,const Delay* parent,int parentAge) const {
+        int i=pos-delay;
+        if(i<0) i+=int(data.size());
+        if(age<delay) return parent && parentAge>=delay?parent->data[i]:0.f;
+        return data[i];
+    }
     void push(float v) {data[pos]=v; if(++pos==int(data.size())) pos=0;}
 };
 struct Absorption {
-    Ramp low,mid,high;
+    Ramp low,mid,high,focusTap;
     float l=0,h=0;
     void set(double seconds,const Settings& p,int ramp,float fade) {
+        // Focus falls by 14 dB relative to the tail over the chosen interval.
+        // Include the final trip through the line, even on the first arrival.
+        double focus=fade>0?-.7*seconds/fade:0.;
+        focusTap.set(fade>0?float(std::pow(10.,focus)):1.f,ramp);
         auto g=[&](float t){
             double db=-3.*seconds/std::clamp(t,.15f,80.f);
-            if(fade>0) db-=seconds/fade;
-            return p.freeze?1.f:float(std::pow(10.,db));
+            return p.freeze?1.f:float(std::pow(10.,db+focus));
         };
         low.set(g(p.rt*p.low),ramp);
         mid.set(g(p.rt),ramp);
@@ -76,20 +90,17 @@ struct Drift {
         x=std::cos(phase);y=std::sin(phase);
         c=std::cos(step);s=std::sin(step);past=0;
     }
-    float read(const Delay& d,int age,float r,float amount,const Delay* parent,int parentAge) {
+    template<class Tap> float read(Tap tap,float r,float amount) {
         float before=past;past=r;
         if(amount==0) return r;
         double nx=x*c-y*s;
         y=x*s+y*c;x=nx;
         float offset=amount*float(.5+.5*y);
-        int n=int(offset),size=int(d.data.size());
+        int n=int(offset);
         float t=offset-n;
         auto at=[&](int k) {
             if(k<0) return before;
-            int j=d.pos+k;
-            if(j>=size) j-=size;
-            if(age<size-k) return parent && parentAge>=size-k?parent->data[j]:0.f;
-            return d.data[j];
+            return tap(k);
         };
         // Four-point, third-order Lagrange interpolation around [n,n+1].
         float a=at(n-1),b=at(n),c1=at(n+1),e=at(n+2);
@@ -112,7 +123,24 @@ class Network {
     Settings previous;
     float lastFade=0;
     bool fresh=true;
-    Ramp depth,variation;
+    Ramp depth,variation,normalise;
+    std::array<int,64> full{},next{};
+    int changing=0,duration=0;
+    float scale=1;
+    // Crossfade read positions, never resize a running line or pitch-shift
+    // it through the intervening samples. Coalesce automation per transition.
+    bool resizeDelays(float requested) {
+        requested=std::clamp(requested,.24f,1.f);
+        if(changing || (!fresh && requested==scale)) return false;
+        scale=requested;
+        for(int i=0;i<count;i++)
+            next[i]=std::max(1,int(std::round(full[i]*scale)));
+        if(fresh) lengths=next;
+        else changing=duration;
+        // Short loops recirculate more often per second at a given RT60.
+        normalise.set(std::sqrt(scale),fresh?0:duration);
+        return true;
+    }
     void mix(Vector& v) const {
         for(int step=1;step<count;step*=2)
             for(int start=0;start<count;start+=2*step)
@@ -164,13 +192,15 @@ public:
             sign[i]=(random()&1)?1.f:-1.f;
             observe[i]=(random()&1)?1.f:-1.f;
         }
+        full=lengths;
+        duration=std::max(1,int(fs*.045));
         longest=lengths[count-1];
         onset.prepare(fs,lengths,count);
         clear();
     }
     void clear() {
         // Age masks old slots until overwritten, including during rapid topology changes.
-        age=0;fresh=true;
+        age=0;fresh=true;changing=0;lengths=full;
         for(int i=0;i<count;i++) {
             line[i].pos=0;
             loss[i].l=loss[i].h=0;
@@ -183,6 +213,8 @@ public:
     void follow(const Network& parent,bool inherit) {
         age=0;
         drift=parent.drift; rotations=parent.rotations; onset=parent.onset;
+        lengths=parent.lengths;next=parent.next;changing=parent.changing;
+        scale=parent.scale;normalise=parent.normalise;
         depth=parent.depth; variation=parent.variation;
         previous=parent.previous;lastFade=parent.lastFade;fresh=false;
         if(inherit) loss=parent.loss;
@@ -191,13 +223,17 @@ public:
     }
     void configure(Settings p,float fade=0) {
         int ramp=fresh?0:int(fs*.08);
-        if(fresh || fade!=lastFade || previous.rt!=p.rt || previous.low!=p.low || previous.high!=p.high || previous.freeze!=p.freeze)
-            for(int i=0;i<count;++i) loss[i].set(lengths[i]/fs,p,(!lastFade && fade>0)?0:ramp,fade);
+        bool resized=(fresh || !p.freeze) && resizeDelays(p.timeScale);
+        if(fresh || resized || fade!=lastFade || previous.rt!=p.rt || previous.low!=p.low || previous.high!=p.high || previous.freeze!=p.freeze) {
+            int steps=resized && !fresh?duration:ramp;
+            if(!lastFade && fade>0) steps=0;
+            for(int i=0;i<count;++i) loss[i].set(next[i]/fs,p,steps,fade);
+        }
         outputGain=1.f/(norm*std::sqrt(float(p.width)));
         lastFade=fade;
         depth.set(p.freeze?0.f:.35f*p.movement,ramp);
-        variation.set(p.freeze?0.f:float(fs*.0015)*p.modulation,ramp);
-        onset.configure(p.buildupMs,p.texture,fresh,p.buildupMs!=previous.buildupMs);
+        variation.set(p.freeze?0.f:float(fs*.0015)*p.modulation*scale,ramp);
+        onset.configure(p.buildupMs,p.texture,fresh,resized || p.buildupMs!=previous.buildupMs,scale);
         if(fresh || p.rate!=previous.rate)
             for(int i=0;i<8;i++) {
                 double angle=6.283185307179586*p.rate*(.67+.093*i)/fs;
@@ -210,20 +246,30 @@ public:
         double total=0;
         for(int i=0;i<count;i++) {
             auto& d=line[i];
-            for(int j=0;j<std::min(age,lengths[i]);j++) total+=double(d.data[j])*d.data[j];
+            for(int j=1;j<=std::min(age,lengths[i]);j++) {
+                double sample=d.tap(j,age,nullptr,0);
+                total+=sample*sample;
+            }
         }
         return total;
     }
     Frame tick(const Excitation& excitation,float gate,const Network* parent=nullptr) {
         float amount=variation.next();
+        float blend=changing?1.f-float(changing)/duration:0.f;
         Vector f{},y{};
         for(int i=0;i<count;i++) {
             auto& d=line[i];
             const Delay* old=parent?&parent->line[i]:nullptr;
             int valid=parent?parent->age:0;
-            float r=age>=lengths[i]?d.data[d.pos]:valid>=lengths[i]?old->data[d.pos]:0.f;
+            auto tap=[&](int offset) {
+                float value=d.tap(lengths[i]-offset,age,old,valid);
+                if(changing) value+=blend*(d.tap(next[i]-offset,age,old,valid)-value);
+                return value;
+            };
+            float r=tap(0);
             y[i]=observe[i]*r;
-            if(i%2) r=drift[i/2].read(d,age,r,amount,old,valid);
+            if(lastFade>0) y[i]*=loss[i].focusTap.next();
+            if(i%2) r=drift[i/2].read(tap,r,amount);
             f[i]=loss[i].process(r,a,b);
         }
         mix(f);
@@ -236,10 +282,12 @@ public:
             line[i].push(u+sign[i]*f[perm[i]]);
         }
         onset.finish();
+        if(changing && !--changing) lengths=next;
         if(age<longest) ++age;
         mix(y);
         Frame out{};
-        for(int i=0;i<std::min(count,maxChannels);i++) out[i]=y[i]*outputGain;
+        float gain=outputGain*normalise.next();
+        for(int i=0;i<std::min(count,maxChannels);i++) out[i]=y[i]*gain;
         return out;
     }
 };

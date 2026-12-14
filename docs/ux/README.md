@@ -66,7 +66,7 @@ A mixer working on a film can use Acoustic to set a short, natural decay on an e
 | Decay | Set decay, pre-delay, buildup, bass and treble decay, and diffusion. | Physical shows the room’s timing and keeps Diffusion editable. Manual restores your timing settings. |
 | Texture | Set diffusion, grain, pitch drift and internal motion. | Distinguish pitch variation from motion inside the feedback network. |
 | Tone | Shape bass/treble duration and enable vertical tone. | Decay ratios change time. Treble gains above and below change level. |
-| Space | Set envelopment, directional focus, height balance, spread and rotation. | The whole wet signal moves. Direct sound stays fixed. |
+| Space | Aim Spatial Focus, balance the surrounding reverb and rotate the wet field. | The whole wet signal moves. Direct sound stays fixed. |
 | Evolution | Set decay above and below, expansion direction and sway. | Effective upper and lower times, including the base time and multiplier. |
 
 The [inventory](inventory.md) assigns a primary home, label, range, default, dependency and explanation to each host ID. Both workspaces share the same Decay controls, help and preview. Texture also gives access to Diffusion, and Tone repeats Bass decay and Treble decay. Editing any of these controls updates the same setting in both workspaces. The component strip keeps levels in one place. Freeze stays in the shared frame. The view selector has no host parameter.
@@ -88,7 +88,7 @@ The [inventory](inventory.md) assigns a primary home, label, range, default, dep
 | A / B and copy arrow | Compare room, surfaces, time, texture, tone, spatial shaping and evolution. The arrow copies the active side to the other. Both slots start equal. Routing, network preference, spatial input onset, mix, mutes and Freeze remain common. Only parameter values are copied. |
 | Neutral Test, Surround Hall, Suspended Field | Keep the v0.9 tail-only preset scope, including network preference and releasing Freeze. These presets can change stored manual values under Physical decay. Warn before applying. They are separate from Load example. |
 | Reflective, Mixed, Absorbent | Set all six material menus to Custom and write the six absorption values plus extra treble loss. |
-| Reset Space / Reset Evolution | Preserve the current scopes of 12 wet-field controls including vertical tone, and 8 evolution controls respectively. |
+| Reset Space / Reset Evolution | Reset only the eight controls on the selected tab. Vertical tone stays on the Tone tab. |
 | Clear tail / Stop test | Stop test and clear histories. Do not reset parameters. The wireframe reserves the button. |
 | Run ACN test | Place in Routing. Explain the −40 dBFS sequential test, wet mute behaviour, replacement of normal output and tail clearing before starting it. Audio is disabled in the study. |
 | Input, output, faults | Preserve the existing readouts. The output peak includes direct sound when present. No fabricated activity in the wireframe. |
@@ -101,6 +101,6 @@ The VST3 uses a fixed monitoring area and scrolls the parameter section. Mix, Ro
 
 ## Maintenance
 
-Run `python tools/check_ux.py` from the repository root for the source audit and headless browser checks. Set the CHROME environment variable if needed. The browser test exercises all 77 controls, independent component gains, feedback and warning actions, layout stability during parameter help, Freeze, Solo and Mute, switching, material estimates, position changes, manual recall, input bypass, reset, undo and A/B. It cannot verify live DSP behaviour.
+Run `python tools/check_ux.py` from the repository root for the source audit and headless browser checks. Set the CHROME environment variable if needed. The browser test exercises all 76 controls, independent component gains, feedback and warning actions, layout stability during parameter help, Freeze, Solo and Mute, switching, material estimates, position changes, manual recall, input bypass, reset, undo and A/B. It cannot verify live DSP behaviour.
 
 Edit the control names and explanations in [the inventory generator](../../tools/ux_inventory.py). Run `python tools/ux_inventory.py` to refresh the Markdown, JavaScript and native C++ catalogues from the actual JUCE layout and material table. The illustrative dependencies and time estimates in [model.js](model.js) mirror the current engine. The native editor uses the C++ room model and host parameter values.

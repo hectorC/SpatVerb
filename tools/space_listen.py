@@ -48,8 +48,8 @@ audio{width:100%;margin:8px 0;display:block}svg{width:50%;overflow:visible}
 const traces=TRACEDATA;
 const files=CLIPDATA;
 const groups=[
- ['Envelopment',[['neutral','Full sphere','Default return with spatial shaping off. Use this as your reference.'],['frontal','Front','Envelopment at 0%. Listen for the field narrowing toward the front.']]],
- ['Directional bias',[['left','Left','Full bias at +90° azimuth. The wet field leans left.'],['right','Right','Full bias at −90° azimuth. The wet field leans right.'],['rotate','Left + 180°','A left-biased return rotated halfway around the listener. Compare with Right.']]],
+ ['Spatial Focus',[['neutral','Full sphere','Default return with spatial shaping off. Use this as your reference.'],['frontal','Front','Spatial Focus at 100%. Listen for the field narrowing toward the front.']]],
+ ['Direction',[['left','Left','Full focus at +90° azimuth. The wet field leans left.'],['right','Right','Full focus at −90° azimuth. The wet field leans right.'],['rotate','Left + 180°','A left-focused return rotated halfway around the listener. Compare with Right.']]],
  ['Vertical distribution',[['upper','Above','Upper weighting at +100%. Listen for a shift toward the ceiling.'],['lower','Below','Lower weighting at −100%. Compare the perceived height with Above.'],['horizon','Horizon','A horizontal band around the listener.'],['poles','Poles','Emphasis above and below, away from the horizon.']]],
  ['Vertical colour',[['brightTop','Bright above','High frequencies gain 6 dB above and lose 12 dB below. Listen to the noise at each attack.'],['brightBase','Bright below','The opposite high-frequency tilt. Perceived height depends on the headphone rendering.']]],
  ['Moving HOA input',[['iemOrbit','Orbit','A third-order input circles horizontally with a 35% directional onset.'],['orbitYaw','Orbit + 90°','The same moving field with 90° of leftward rotation applied to the wet return.']]]
