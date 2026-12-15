@@ -7,7 +7,7 @@ inline WorkspaceSession& sessionFor(Processor& p){
     return *p.session;
 }
 inline const StringArray acoustic{"Decay","Room","Materials","Position","Reflections"};
-inline const StringArray creative{"Decay","Texture","Tone","Space","Evolution"};
+inline const StringArray creative{"Decay","Texture","Tone","Evolution","Space"};
 inline const StringArray parts{"direct","early","late"};
 inline const StringArray partNames{"Direct sound","Early reflections","Late reverb"};
 inline const std::map<String,StringArray> sections{
@@ -630,7 +630,8 @@ public:
         auto nav=r.removeFromTop(compact()?32:34);
         for(auto& name:ui::acoustic) button(name).setVisible(false);
         for(auto& name:ui::creative) button(name).setVisible(false);
-        int widths[]={74,81,100,85,111},index=0;
+        const int widths[]={74,81,100,session.creative?111:85,session.creative?85:111};
+        int index=0;
         for(auto& name:session.creative?ui::creative:ui::acoustic)
             put(name,nav.removeFromLeft(widths[index++]));
         auto status=r.removeFromBottom(57);

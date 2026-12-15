@@ -19,8 +19,8 @@ const groups={
   Creative:{Decay:decayControls,
     Texture:['diffuse','texture','modulation','motion','speed'],
     Tone:['low','high','colour','upper','lower'],
-    Space:['bias','azimuth','elevation','height','spread','yaw','pitch','roll'],
-    Evolution:['upperTime','lowerTime','expansion','startAz','startEl','focusTone','sway','swayRate']}
+    Evolution:['upperTime','lowerTime','expansion','startAz','startEl','focusTone','sway','swayRate'],
+    Space:['bias','azimuth','elevation','height','spread','yaw','pitch','roll']}
 };
 const routing=['source','hoa','memory','order','norm','size'];
 const mix=['trim','mute','wet','silence'];

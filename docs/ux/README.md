@@ -66,8 +66,8 @@ A mixer working on a film can use Acoustic to set a short, natural decay on an e
 | Decay | Set decay, pre-delay, buildup, bass and treble decay, and diffusion. | Physical shows the room’s timing and keeps Diffusion editable. Manual restores your timing settings. |
 | Texture | Set diffusion, grain, pitch drift and internal motion. | Distinguish pitch variation from motion inside the feedback network. |
 | Tone | Shape bass/treble duration and enable vertical tone. | Decay ratios change time. Treble gains above and below change level. |
-| Space | Aim Spatial Focus, balance the surrounding reverb and rotate the wet field. | The whole wet signal moves. Direct sound stays fixed. |
 | Evolution | Set decay above and below, expansion direction and sway. | Effective upper and lower times, including the base time and multiplier. |
+| Space | Aim Spatial Focus, balance the surrounding reverb and rotate the wet field. | The whole wet signal moves. Direct sound stays fixed. |
 
 The [inventory](inventory.md) assigns a primary home, label, range, default, dependency and explanation to each host ID. Both workspaces share the same Decay controls, help and preview. Texture also gives access to Diffusion, and Tone repeats Bass decay and Treble decay. Editing any of these controls updates the same setting in both workspaces. The component strip keeps levels in one place. Freeze stays in the shared frame. The view selector has no host parameter.
 

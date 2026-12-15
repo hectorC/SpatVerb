@@ -445,41 +445,43 @@ struct Preview : Component {
     TextButton axis{"Show height"},viewSwitch{"Show decay"};
     EvolutionPreview motion;
     double lastTick=0;
-    bool showDecay=false;
+    bool showDecay=false,spatialTab=false;
     Preview(Model& m,Actions& a,WorkspaceSession& s,Handler action):model(m),actions(a),session(s),changed(action) {
         setName("Room preview");addChildComponent(axis);addChildComponent(viewSwitch);
         viewSwitch.setName("Evolution view");
         viewSwitch.onClick=[this]{
             showDecay=!showDecay;
-            viewSwitch.setButtonText(showDecay?"Show motion":"Show decay");
-            lastTick=0;
+            viewSwitch.setButtonText(showDecay?"Show image":"Show decay");
             repaint();
         };
         axis.onClick=[this]{session.side=!session.side;update(diagram);};
     }
     void update(bool show){
         bool evolution=session.creative && session.tabs[1]=="Evolution";
-        if(evolution!=viewSwitch.isVisible()) {lastTick=0;motion={};}
+        spatialTab=evolution || (session.creative && session.tabs[1]=="Space");
         viewSwitch.setVisible(evolution);
-        if(evolution){
+        if(!spatialTab){lastTick=0;motion={};}
+        else{
             const auto& proc=model.proc;
             float mid=proc.linked()?sv::RoomEstimate(proc.roomSettings().geometry).seconds[1]:proc.manualDecay();
             sv::Evolution settings{model.get("upperTime"),model.get("lowerTime"),model.get("expansion")};
-            motion.setDuration(settings.expansionSeconds(mid));
+            motion.setDuration(settings.expansionSeconds(mid),jlimit(.15f,80.f,mid*settings.upper),
+                               jlimit(.15f,80.f,mid*settings.lower));
         }
         diagram=show;axis.setVisible(show);
         axis.setButtonText(session.side?"Show floor plan":"Show height");
         repaint();
     }
     void animate(bool unobstructed){
-        if(!viewSwitch.isVisible() || showDecay || !unobstructed || !isShowing()){
+        if(!spatialTab || !unobstructed || !isShowing()){
             lastTick=0;
             return;
         }
         auto now=Time::getMillisecondCounterHiRes();
         auto seconds=lastTick>0?(now-lastTick)*.001:0.;
         lastTick=now;
-        if(motion.advance(seconds,model.get("sway"),model.get("swayRate"),model.get("freeze")>0))
+        if(motion.advance(seconds,model.get("sway"),model.get("swayRate"),model.get("freeze")>0)
+           && !(viewSwitch.isVisible() && showDecay))
             repaint();
     }
     void resized() override {
@@ -527,8 +529,8 @@ struct Preview : Component {
         auto tab=session.tabs[int(session.creative)];
         if(tab=="Texture")return view.texture();
         if(tab=="Tone")return view.tone(targets,proc.linked());
-        if(tab=="Space")return view.space();
-        if(tab=="Evolution")return view.evolution(targets[1],motion,showDecay);
+        if(tab=="Space")return view.spatialImage(motion,false);
+        if(tab=="Evolution")return view.evolution(motion,showDecay);
         if(tab=="Materials")return view.absorption(room.geometry,targets,proc.linked());
 
         sv::ImageSet images;

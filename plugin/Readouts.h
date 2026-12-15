@@ -177,13 +177,13 @@ struct Readout {
         label(physical?"Physical decay":"Manual decay",plot.withTop(plot.getBottom()-18),muted,Justification::centred);
         bands(times);
     }
-    void evolution(float mid,const EvolutionPreview& motion,bool decay){
-        float above=jlimit(.15f,80.f,mid*v("upperTime")),below=jlimit(.15f,80.f,mid*v("lowerTime"));
+    void evolution(const EvolutionPreview& motion,bool decay){
+        float above=motion.above,below=motion.below;
         float expand=motion.duration,end=jmax(above,below);
         metric(0,"Above",String(above,2)+" s");
         metric(1,"Expansion",expand==0?"Off":expand<.005f?"<0.01 s":number(expand)+" s");
         metric(2,"Below",String(below,2)+" s");
-        if(!decay) return movement(motion);
+        if(!decay) return spatialImage(motion,true);
         title("Midrange decay",{});
         auto r=plot.reduced(9,0);
         auto ticks=r.removeFromBottom(25);
@@ -211,14 +211,32 @@ struct Readout {
             value(number(i*.25f*end)+(i==4?" s":""),rect,muted,11,Justification::centred);
         }
     }
-    void movement(const EvolutionPreview& motion){
-        title(v("freeze")?"Motion paused":"Motion example",{});
-        const float angle=v("sway"),swing=motion.swing(angle);
+    void spatialImage(const EvolutionPreview& motion,bool evolution){
+        title("Spatial Image",{});
+        label("Illustration",head.withTrimmedLeft(103),muted,Justification::centredLeft,9);
+        float angle=v("sway"),swing=motion.swing(angle);
+        SpatialImage image(motion,swing,v("startAz"),v("startEl"),v("focusTone"),
+                           v("bias"),v("azimuth"),v("elevation"),v("height"),v("spread"));
+        // Reserve the same strip on both tabs so the globe never jumps.
         auto guide=plot.removeFromBottom(26).reduced(5,0);
-        float focus=motion.concentration();
-        sphere(v("startAz")+swing,v("startEl"),focus,0,0,0,0,0);
+        sphere(image);
+        if(!evolution){
+            metric(0,"Rotation",model.formatted("yaw"));
+            metric(1,"Tilt",model.formatted("pitch"));
+            metric(2,"Roll",model.formatted("roll"));
+            auto left=guide.removeFromLeft(guide.getWidth()/2);
+            float y=float(guide.getCentreY());
+            g.setColour(motion.duration>0?amber:line);
+            g.fillEllipse(left.getCentreX()-61.f,y-3,6,6);
+            label("Start direction",left.withTrimmedLeft(left.getWidth()/2-50),motion.duration>0?cream:muted,Justification::centredLeft,9);
+            g.setColour(image.blend>0?cream:line);
+            g.drawEllipse(guide.getCentreX()-55.f,y-4,8,8,1.5f);
+            label("Spatial Focus",guide.withTrimmedLeft(guide.getWidth()/2-41),image.blend>0?cream:muted,Justification::centredLeft,9);
+            return;
+        }
         label("Sway",guide.removeFromLeft(48),muted);
-        value(angle?number(1.f/v("swayRate"))+" s / cycle":"Off",guide.removeFromRight(105),angle?cream:muted,12);
+        value(!angle?"Off":v("freeze")?"Paused":number(1.f/v("swayRate"))+" s / cycle",
+              guide.removeFromRight(105),angle?cream:muted,12);
         auto track=guide.toFloat().reduced(6,0);
         float mid=track.getCentreX(),y=track.getCentreY(),scale=track.getWidth()/360;
         g.setColour(line);g.drawLine(track.getX(),y,track.getRight(),y,1.5f);
@@ -228,42 +246,25 @@ struct Readout {
             g.setColour(cream);g.fillEllipse(mid-swing*scale-4,y-4,8,8);
         }
     }
-    void space(){
-        float focus=v("bias")*.01f;
-        title("Directional balance",focus>0?"Ring = focus":"Illustration");
-        sphere(v("azimuth"),v("elevation"),focus,v("height"),v("spread"),v("roll"),v("pitch"),v("yaw"));
-        metric(0,"Rotation",model.formatted("yaw"));metric(1,"Tilt",model.formatted("pitch"));metric(2,"Roll",model.formatted("roll"));
-    }
-    // Both tabs use the same front/left/up projection. Evolution shows the
-    // tail before the later Space controls and excludes direct and early sound.
-    void sphere(float azimuth,float elevation,float focus,float balance,float distribution,
-                float rollDegrees,float pitchDegrees,float yawDegrees){
-        constexpr float rad=MathConstants<float>::pi/180;
-        float az=azimuth*rad,el=elevation*rad;
-        float x=std::cos(az)*std::cos(el),y=std::sin(az)*std::cos(el),z=std::sin(el);
-        float height=.98f*balance*.01f,spread=distribution*.01f;
-        float q=.98f*spread*(spread<0?1.5f:3.f);
+    void sphere(const SpatialImage& image){
+        constexpr float rad=SpatialImage::rad;
         float radius=jmin(plot.getWidth()*.33f,plot.getHeight()*.45f);
         auto centre=plot.getCentre().toFloat();
-        float roll=rollDegrees*rad,pitch=pitchDegrees*rad,yaw=yawDegrees*rad;
-        float bound=(1+std::abs(height))*(1+jmax(-q/3,2*q/3));
-        float blend=std::sin(focus*82*rad);
-        blend*=blend;
+        float roll=v("roll")*rad,pitch=v("pitch")*rad,yaw=v("yaw")*rad;
         auto rotate=[](float& a,float& b,float angle){
             float old=a;
             a=a*std::cos(angle)-b*std::sin(angle);b=old*std::sin(angle)+b*std::cos(angle);
         };
-        auto point=[&](float longitude,float latitude){
-            float u=std::cos(longitude)*std::cos(latitude),l=std::sin(longitude)*std::cos(latitude),h=std::sin(latitude);
-            float bed=(1+height*h)*(1+q*(h*h-1.f/3))/bound;
-            float dot=jlimit(0.f,1.f,x*u+y*l+z*h);
-            float lobe=dot*dot;
-            lobe*=lobe;
-            lobe*=lobe;
-            float amount=(1-blend)*bed+blend*lobe;
+        auto project=[&](SpatialImage::Direction direction){
+            float amount=image.energy(direction);
+            auto [u,l,h]=direction;
             rotate(l,h,roll);rotate(u,h,pitch);rotate(u,l,yaw);
             float r=radius*std::sqrt(jmax(0.f,amount));
             return Point<float>(centre.x-l*r,centre.y-(.46f*u+.888f*h)*r);
+        };
+        auto point=[&](float longitude,float latitude){
+            float xy=std::cos(latitude);
+            return project({std::cos(longitude)*xy,std::sin(longitude)*xy,std::sin(latitude)});
         };
         g.setColour(grid);g.drawEllipse(Rectangle<float>(radius*2,radius*2).withCentre(centre),1);
         for(int i=-3;i<=3;i++){
@@ -285,11 +286,17 @@ struct Readout {
             }
             g.setColour(j==0?cream:(j<0?copper:amber).withAlpha(.8f));g.strokePath(p,PathStrokeType(j==0?2.f:1.1f));
         }
-        if(focus>0){
-            auto target=point(az,el);
-            float opacity=jmin(1.f,focus*5);
+        if(image.blend>0){
+            auto target=project(image.focus);
+            float opacity=jmin(1.f,std::sqrt(image.blend)*4);
             g.setColour(Colours::black.withAlpha(opacity));g.fillEllipse(target.x-5,target.y-5,10,10);
             g.setColour(cream.withAlpha(opacity));g.drawEllipse(target.x-5,target.y-5,10,10,2);
+        }
+        if(image.expansion>0){
+            auto start=project(image.start);
+            float opacity=std::sqrt(image.expansion*(1-image.blend));
+            g.setColour(Colours::black.withAlpha(opacity));g.fillEllipse(start.x-4,start.y-4,8,8);
+            g.setColour(amber.withAlpha(opacity));g.fillEllipse(start.x-3,start.y-3,6,6);
         }
         label("L",plot,muted);label("R",plot,muted,Justification::centredRight);
     }

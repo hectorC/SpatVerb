@@ -66,7 +66,7 @@ try {
     const decayContent=()=>$('edit').innerHTML+$('insight').innerHTML;
     const manualDecay=decayContent();
     switchTo('Creative');
-    check([...$('tabs').children].map(b=>b.dataset.tab).join(',')==='Decay,Texture,Tone,Space,Evolution','Creative tab order');
+    check([...$('tabs').children].map(b=>b.dataset.tab).join(',')==='Decay,Texture,Tone,Evolution,Space','Creative tab order');
     check(tab==='Decay'&&decayContent()===manualDecay,'Identical manual Decay on first visit');
     switchTo('Acoustic');
     click('[data-help=pre]');
@@ -160,7 +160,7 @@ try {
     window.dispatchEvent(new PointerEvent('pointerup'));
     check(s.sy===90&&Math.abs(s.sz-50)<1&&Math.abs(s.sx-50)<1,'Source drag in elevation');
     switchTo('Creative');
-    check(tab==='Evolution','Remember last Creative section');
+    check(tab==='Space','Remember last Creative section');
     const creativeLayout=geometry();
     press('freeze');noWarning('Creative freeze warning');
     check(geometry()===creativeLayout,'Creative freeze moved controls');

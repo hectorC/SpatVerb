@@ -17,18 +17,44 @@ struct AutomationWatch final : AudioProcessorParameter::Listener {
     void parameterValueChanged(int,float) override {++writes;}
 };
 int main(int argc,char** argv) {
-    ui::EvolutionPreview motion;
-    CHECK(!motion.advance(1,0,.25f,false));
-    CHECK(motion.advance(1,90,.25f,false));
-    CHECK(motion.concentration()==0 && motion.swing(90)==90);
-    motion.setDuration(2);
-    CHECK(motion.concentration()==1);
-    CHECK(!motion.advance(1,90,.25f,true) && motion.concentration()==1 && motion.swing(90)==90);
-    CHECK(motion.advance(1,90,.25f,false) && motion.concentration()==.5f);
-    motion.setDuration(4);CHECK(motion.concentration()==.5f);motion.setDuration(2);
-    CHECK(motion.advance(1,90,.25f,false) && motion.concentration()==0 && motion.swing(90)==-90);
-    motion.setDuration(0);
-    CHECK(motion.concentration()==0 && motion.swing(0)==0);
+    {
+        ui::EvolutionPreview motion;
+        CHECK(!motion.advance(1,0,.25f,false));
+        CHECK(motion.advance(1,90,.25f,false));
+        CHECK(motion.concentration()==0 && motion.swing(90)==90);
+        motion.setDuration(2);
+        CHECK(motion.concentration()==1);
+        CHECK(!motion.advance(1,90,.25f,true) && motion.concentration()==1 && motion.swing(90)==90);
+        CHECK(motion.advance(1,90,.25f,false) && motion.concentration()==.5f);
+        motion.setDuration(4);CHECK(motion.concentration()==.5f);motion.setDuration(2);
+        CHECK(motion.advance(1,90,.25f,false) && motion.concentration()==0 && motion.swing(90)==-90);
+        motion.setDuration(0);
+        CHECK(motion.concentration()==0 && motion.swing(0)==0);
+        // A swaying start and a fixed Spatial Focus can point in opposite directions.
+        motion={};
+        motion.setDuration(2,2,2);
+        auto imageAt=[&](float focus){
+            return ui::SpatialImage(motion,motion.swing(90),0,0,0,focus,-90,0,0,0);
+        };
+        const auto front=ui::SpatialImage::aim(0,0),left=ui::SpatialImage::aim(90,0),right=ui::SpatialImage::aim(-90,0);
+        CHECK(imageAt(0).energy(front)>.99f && imageAt(0).energy(left)<.03f);
+        CHECK(motion.advance(1,90,.25f,false));
+        auto combined=imageAt(50);
+        CHECK(combined.energy(left)>combined.energy(front) && combined.energy(right)>combined.energy(front));
+        CHECK(imageAt(100).energy(right)>.98f && imageAt(100).energy(left)<.03f);
+        CHECK(motion.advance(1,90,.25f,false));
+        CHECK(imageAt(0).energy(front)==imageAt(0).energy(left) && imageAt(50).energy(right)>imageAt(50).energy(front));
+        motion.setDuration(0,2,1);
+        CHECK(imageAt(0).energy({0,0,1})>imageAt(0).energy({0,0,-1}));
+        motion.setDuration(0,1,2);
+        CHECK(imageAt(0).energy({0,0,1})<imageAt(0).energy({0,0,-1}));
+        motion.setDuration(.25f,1,2);
+        CHECK(motion.concentration()==1);
+        CHECK(motion.advance(.125,90,.25f,false));
+        auto phase=motion.cycles;
+        motion.setDuration(.25f,1,2);
+        CHECK(motion.concentration()==.5f && motion.cycles==phase);
+    }
     ScopedJuceInitialiser_GUI init;
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     auto layout=processor->getBusesLayout();
@@ -382,9 +408,36 @@ int main(int argc,char** argv) {
     snapshot("creative");
     set("startEl",90);CHECK(guidance->getText().contains("Start elevation"));set("startEl",0);
     set("bias",90);CHECK(guidance->getText().contains("Spatial Focus"));set("bias",0);
+    CHECK(button("Tone")->getRight()<=button("Evolution")->getX());
+    CHECK(button("Evolution")->getRight()<=button("Space")->getX());
+    auto* display=findControl<Component>(*panel,"Room preview");
+    auto globe=[&]{
+        auto box=display->getLocalBounds().withTrimmedTop(46).withTrimmedBottom(98);
+        return display->createComponentSnapshot(box,true);
+    };
+    auto sameGlobe=[](const Image& a,const Image& b){
+        if(a.getBounds()!=b.getBounds()) return false;
+        for(int i=0;i<a.getWidth();++i) for(int j=0;j<a.getHeight();++j)
+            if(a.getPixelAt(i,j)!=b.getPixelAt(i,j)) return false;
+        return true;
+    };
+    auto initial=globe();
+    set("bias",42);set("azimuth",-80);set("pitch",25);set("yaw",15);set("spread",-24);
     auto sound=state();
-    click("Evolution view");snapshot("evolutionDecay");click("Evolution view");
-    CHECK(sound==state());
+    auto shaped=globe();
+    CHECK(!sameGlobe(initial,shaped));
+    snapshot("imageEvolution");
+    click("Space");snapshot("imageSpace");
+    CHECK(!button("Evolution view")->isVisible() && sameGlobe(shaped,globe()));
+    click("Evolution");
+    CHECK(button("Evolution view")->isVisible() && button("Evolution view")->getButtonText()=="Show decay");
+    click("Evolution view");snapshot("evolutionDecay");
+    CHECK(button("Evolution view")->getButtonText()=="Show image" && !sameGlobe(shaped,globe()));
+    click("Space");CHECK(!button("Evolution view")->isVisible() && sameGlobe(shaped,globe()));
+    click("Evolution");CHECK(button("Evolution view")->getButtonText()=="Show image");
+    click("Evolution view");
+    CHECK(sound==state() && sameGlobe(shaped,globe()));
+    click("Space");click("Reset Space");click("Evolution");
     set("sway",0);CHECK(guidance->getText().contains("starts focused"));
     click("Reset Evolution");CHECK(slider("upperTime")->getValue()==1);
     click("Undo");CHECK(std::abs(slider("upperTime")->getValue()-1.45)<.001);
@@ -509,6 +562,8 @@ int main(int argc,char** argv) {
         if(k==26) click("Creative");
         if(k==30) click("Evolution");
         if(k==31 || k==32) click("Evolution view");
+        if(k==33) click("Space");
+        if(k==34) click("Evolution");
         if(k==35) click("Copy");
         if(k==36) click("B");
         if(k==40) click("help-trim");
